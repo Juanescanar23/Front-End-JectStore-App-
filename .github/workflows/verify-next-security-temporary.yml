@@ -70,8 +70,10 @@ jobs:
       - name: Run storefront tests
         run: |
           report="$RUNNER_TEMP/next-tests.tap"
-          node --test --test-reporter=tap scripts/tests/*.test.mjs scripts/tests/*.test.cjs > "$report" || { tail -n 100 "$report"; exit 1; }
+          node --test --test-reporter=tap scripts/tests/*.test.mjs scripts/tests/*.test.cjs scripts/release/*.test.mjs tests/*.test.mjs > "$report" || { tail -n 100 "$report"; exit 1; }
           grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' "$report"
+          grep -qx '# tests 471' "$report"
+          grep -qx '# pass 471' "$report"
       - name: Check TypeScript
         run: npm exec -- tsc --noEmit
       - name: Build Next
