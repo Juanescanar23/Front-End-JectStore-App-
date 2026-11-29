@@ -1,0 +1,78 @@
+name: Verify Next security update
+
+on:
+  pull_request:
+    branches: [feat/v3]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.pull_request.head.ref == 'plat/next-security-16-4-6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_BAGISTO_GRAPHQL_ENDPOINT: https://build.invalid/graphql
+      BAGISTO_SERVER_ENDPOINT: http://127.0.0.1:9/graphql
+      STOREFRONT_BACKEND_ORIGIN: http://127.0.0.1:9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '22'
+      - name: Audit existing production lock
+        run: |
+          status=0
+          npm audit --omit=dev --json > "$RUNNER_TEMP/audit-base.json" || status=$?
+          echo "npm audit baseline status=$status"
+          node --input-type=module - "$RUNNER_TEMP/audit-base.json" <<'JS'
+          import { readFileSync } from 'node:fs';
+          const audit = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          console.log(JSON.stringify({ summary: audit.metadata?.vulnerabilities, error: audit.error,
+            packages: Object.fromEntries(Object.entries(audit.vulnerabilities ?? {}).map(([name, s]) => [name,
+              { severity: s.severity, range: s.range, via: s.via, fixAvailable: s.fixAvailable, nodes: s.nodes }])) }));
+          if (!audit.metadata) process.exitCode = 1;
+          JS
+      - name: Generate locked Next 16.4.6 candidate
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact next@16.4.6
+          git diff --binary -- package.json package-lock.json | gzip -n -c | base64 -w0 | sed 's/^/LOCK_PATCH_GZIP_BASE64=/'
+          sha256sum package.json package-lock.json
+      - name: Audit updated lock (production and full)
+        id: audit
+        continue-on-error: true
+        run: |
+          prod=0
+          full=0
+          npm audit --omit=dev --json > "$RUNNER_TEMP/audit-prod.json" || prod=$?
+          npm audit --json > "$RUNNER_TEMP/audit-full.json" || full=$?
+          echo "npm audit production status=$prod, full status=$full"
+          node --input-type=module - "$RUNNER_TEMP/audit-prod.json" "$RUNNER_TEMP/audit-full.json" <<'JS'
+          import { readFileSync } from 'node:fs';
+          for (const path of process.argv.slice(2)) {
+            const audit = JSON.parse(readFileSync(path, 'utf8'));
+            console.log(JSON.stringify({ path, summary: audit.metadata?.vulnerabilities, error: audit.error,
+              packages: Object.fromEntries(Object.entries(audit.vulnerabilities ?? {}).map(([name, s]) => [name,
+                { severity: s.severity, range: s.range, via: s.via, fixAvailable: s.fixAvailable, nodes: s.nodes }])) }));
+            if (!audit.metadata) process.exitCode = 1;
+          }
+          JS
+          test "$prod" -eq 0 && test "$full" -eq 0
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run storefront tests
+        run: node --test --test-reporter=dot scripts/tests/*.test.mjs scripts/tests/*.test.cjs
+      - name: Check TypeScript
+        run: npm exec -- tsc --noEmit
+      - name: Build Next
+        run: npm exec -- next build
+      - name: Require both audits to be clean
+        if: always()
+        env:
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+        run: test "$AUDIT_OUTCOME" = success
