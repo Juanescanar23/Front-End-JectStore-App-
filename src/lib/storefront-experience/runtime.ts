@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { parseNextStorefrontDocument, type NextStorefrontDocument } from "./document";
+import { DEFAULT_STOREFRONT_BRAND, storefrontBrandColor } from "./brand-color";
 
 export const EXPERIENCE_COOKIE = "jectstore_experience";
 export const EXPERIENCE_REQUEST_HEADER = "x-jectstore-request-selection";
@@ -31,6 +32,7 @@ export type StorefrontExperience = {
   channel: { id: number; code: string };
   locale: string;
   currency: string;
+  brand_color?: string;
   version: number;
   published_revision_id: number | null;
   document: NextStorefrontDocument | null;
@@ -252,7 +254,12 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
     try { document = parseNextStorefrontDocument(data.document); }
     catch { throw new StorefrontExperienceError("document-contract"); }
   }
-  return { ...data, channel, document } as StorefrontExperience;
+  const brandColor = storefrontBrandColor(data.brand_color);
+  if (Object.hasOwn(data, "brand_color") && (data.engine !== "next" || brandColor === null)) {
+    throw new StorefrontExperienceError("brand-color-contract");
+  }
+  const brand = data.engine === "next" ? { brand_color: brandColor ?? DEFAULT_STOREFRONT_BRAND } : {};
+  return { ...data, ...brand, channel, document } as StorefrontExperience;
 }
 
 /** Configuration chooses the network destination. Request hosts only scope tenancy. */

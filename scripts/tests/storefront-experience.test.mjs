@@ -129,6 +129,33 @@ test("experience envelope distinguishes explicit legacy Next, published Next and
   assert.equal(runtime.parseStorefrontExperience(experience({ preview: true, published_revision_id: null }), true).preview, true);
 });
 
+test("Clásica uses only the published hex brand color and falls back for existing releases", async () => {
+  const branded = runtime.parseStorefrontExperience(experience({ brand_color: "#123abc" }));
+  const otherStore = runtime.parseStorefrontExperience(experience({ channel: { id: 2, code: "other" } }));
+  const preview = runtime.parseStorefrontExperience(experience({ brand_color: "#FaCE10", preview: true, published_revision_id: null }), true);
+  const visual = { engine: "visual", base_key: "visual-debut", document: null };
+  assert.equal(branded.brand_color, "#123ABC");
+  assert.equal(otherStore.brand_color, "#C6F432");
+  assert.equal(preview.brand_color, "#FACE10");
+  assert.equal(runtime.parseStorefrontExperience(experience(visual)).brand_color, undefined);
+  assert.throws(() => runtime.parseStorefrontExperience(experience({ ...visual, brand_color: "#123ABC" })), /brand-color-contract/);
+  for (const brand_color of [null, "#ABC", "red", "#123abc\n", "#123abc; color: red", "<b>red</b>"]) {
+    assert.throws(() => runtime.parseStorefrontExperience(experience({ brand_color })), /brand-color-contract/);
+  }
+
+  const shell = loadSource("src/components/layout/StorefrontShell.tsx", {
+    "./footer": { __esModule: true, default: "footer" },
+    "./navbar": { __esModule: true, default: "nav" },
+    "@/components/common/whatsapp/FloatingWhatsAppButton": { __esModule: true, default: "aside" },
+    "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
+  }).default;
+  const publishedView = await shell({ document: branded.document, brandColor: branded.brand_color });
+  assert.equal(publishedView.props["data-storefront-brand"], "on");
+  assert.deepEqual(publishedView.props.style, { "--sf-brand": "#123ABC", "--sf-brand-content": "#FFFFFF" });
+  assert.deepEqual((await shell({ brandColor: otherStore.brand_color })).props.style, { "--sf-brand": "#C6F432", "--sf-brand-content": "#000000" });
+  assert.equal((await shell({})).props.style, undefined);
+});
+
 test("signed engine pin binds host, base, release, timestamp and maximum lifetime", () => {
   const signed = runtime.encodeExperiencePin(pin(), KEY);
   assert.deepEqual(runtime.decodeExperiencePin(signed, HOST, KEY, NOW), pin());
