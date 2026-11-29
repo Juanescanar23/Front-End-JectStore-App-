@@ -41,7 +41,9 @@ jobs:
       - name: Generate locked Next 16.4.6 candidate
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact next@16.4.6
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
           git diff --binary -- package.json package-lock.json | gzip -n -c | base64 -w0 | sed 's/^/LOCK_PATCH_GZIP_BASE64=/'
+          printf '\n'
           sha256sum package.json package-lock.json
       - name: Audit updated lock (production and full)
         id: audit
@@ -66,7 +68,10 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Run storefront tests
-        run: node --test --test-reporter=dot scripts/tests/*.test.mjs scripts/tests/*.test.cjs
+        run: |
+          report="$RUNNER_TEMP/next-tests.tap"
+          node --test --test-reporter=tap scripts/tests/*.test.mjs scripts/tests/*.test.cjs > "$report" || { tail -n 100 "$report"; exit 1; }
+          grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' "$report"
       - name: Check TypeScript
         run: npm exec -- tsc --noEmit
       - name: Build Next
