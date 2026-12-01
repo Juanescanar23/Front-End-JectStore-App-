@@ -29,7 +29,10 @@ function renderSection({ currency = "COP", products = [], sectionSource } = {}) 
   };
   const mocks = {
     "react/jsx-runtime": { ...jsxRuntime, jsx: capture(jsxRuntime.jsx), jsxs: capture(jsxRuntime.jsxs) },
-    "next/link": { default: ({ href, prefetch, children, ...props }) => React.createElement("a", { ...props, href }, children) },
+    "next/link": { default: ({ href, children, ...props }) => {
+      delete props.prefetch;
+      return React.createElement("a", { ...props, href }, children);
+    } },
     "next/image": { default: ({ src, alt, className, width, height, loading }) => React.createElement("img", { src, alt, className, width, height, loading }) },
     "@utils/hooks/useAddToCart": { useAddProduct: () => ({ isCartLoading: false, onAddToCart: (payload) => additions.push(payload) }) },
     "@utils/hooks/useToast": { useCustomToast: () => ({ showToast: (...args) => toasts.push(args) }) },
@@ -40,8 +43,8 @@ function renderSection({ currency = "COP", products = [], sectionSource } = {}) 
     const file = [target, target + ".ts", target + ".tsx"].find(existsSync);
     assert.ok(file, "Dependency exists: " + path);
     if (cache.has(file)) return cache.get(file).exports;
-    const module = { exports: {} };
-    cache.set(file, module);
+    const loaded = { exports: {} };
+    cache.set(file, loaded);
     const relative = file.slice(sourceRoot.length + 1);
     executed.add(relative);
     const source = relative === sectionPath ? (sectionSource ?? readFileSync(candidateFile, "utf8")) : readFileSync(file, "utf8");
@@ -56,8 +59,8 @@ function renderSection({ currency = "COP", products = [], sectionSource } = {}) 
         if (name.startsWith(prefix)) return load(replacement + name.slice(prefix.length));
       }
       return require(name);
-    }, module, module.exports);
-    return module.exports;
+    }, loaded, loaded.exports);
+    return loaded.exports;
   }
   const { ProductsSection } = load(sectionPath);
   const { StorefrontCurrencyProvider } = load("src/providers/StorefrontCurrencyProvider.tsx");

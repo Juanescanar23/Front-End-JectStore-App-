@@ -16,15 +16,15 @@ function load(relative, dependencies = {}, globals = {}) {
     jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   }, reportDiagnostics: true });
   assert.equal(result.diagnostics?.length ?? 0, 0);
-  const module = { exports: {} };
-  vm.runInNewContext(result.outputText, { module, exports: module.exports,
+  const loaded = { exports: {} };
+  vm.runInNewContext(result.outputText, { module: loaded, exports: loaded.exports,
     URLSearchParams, ...globals,
     require(name) {
       assert.ok(Object.hasOwn(dependencies, name), `Unexpected dependency: ${name}`);
       return dependencies[name];
     },
   }, { filename: relative, timeout: 1000 });
-  return module.exports;
+  return loaded.exports;
 }
 const copy = load("src/utils/storefront-copy.ts");
 const props = {

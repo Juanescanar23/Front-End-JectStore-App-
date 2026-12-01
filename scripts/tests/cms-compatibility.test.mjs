@@ -18,13 +18,13 @@ function load(file, dependencies = {}) {
   const output = ts.transpileModule(readFileSync(path.join(root, file), "utf8"), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   } }).outputText;
-  const module = { exports: {} };
+  const loaded = { exports: {} };
   new Function("require", "module", "exports", output)((name) => {
     if (name === "@/utils/cms-links") return load("src/utils/cms-links.ts");
     assert.ok(Object.hasOwn(dependencies, name), `Unexpected import ${name}`);
     return dependencies[name];
-  }, module, module.exports);
-  return module.exports;
+  }, loaded, loaded.exports);
+  return loaded.exports;
 }
 function nodes(tree, type) {
   if (Array.isArray(tree)) return tree.flatMap((item) => nodes(item, type));
