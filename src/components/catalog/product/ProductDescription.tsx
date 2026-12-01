@@ -28,6 +28,7 @@ export function ProductDescription({
   product,
   slug,
   reviews,
+  showReviews,
   totalReview,
   productSwatchReview,
   tenantWhatsApp,
@@ -36,6 +37,7 @@ export function ProductDescription({
   product: ProductData;
   slug: string;
   reviews: ProductReviewNode[];
+  showReviews: boolean;
   totalReview: number;
   productSwatchReview: any;
   tenantWhatsApp: TenantWhatsAppConfig | null;
@@ -130,13 +132,15 @@ export function ProductDescription({
             />
           </div>
 
-          <Rating
-            length={5}
-            star={reviews[0]?.rating ?? 0}
-            reviewCount={totalReview}
-            className="mt-2"
-            onReviewClick={handleReviewClick}
-          />
+          {showReviews && (
+            <Rating
+              length={5}
+              star={reviews[0]?.rating ?? 0}
+              reviewCount={totalReview}
+              className="mt-2"
+              onReviewClick={handleReviewClick}
+            />
+          )}
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -208,7 +212,8 @@ export function ProductDescription({
       <ProductMoreDetails
         additionalData={additionalData}
         description={product?.description ?? ""}
-        reviews={Array.isArray(reviews) ? reviews : []}
+        reviews={reviews}
+        showReviews={showReviews}
         totalReview={totalReview}
         productId={product?.id ?? ""}
         expandedKeys={expandedKeys}

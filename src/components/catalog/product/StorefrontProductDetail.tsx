@@ -175,7 +175,9 @@ export default async function StorefrontProductDetail({
     sku: product?.sku,
   };
 
-  const reviews = Array.isArray(product?.reviews) ? product.reviews : [];
+  const { reviews: productReviews, ...productData } = product;
+  const showReviews = productReviews !== null;
+  const reviews = Array.isArray(productReviews) ? productReviews : [];
 
   return (
     <>
@@ -196,7 +198,8 @@ export default async function StorefrontProductDetail({
         <div className="w-full min-w-0">
           <Suspense fallback={<ProductDetailSkeleton />}>
             <ProductInfo
-              product={product}
+              product={productData}
+              showReviews={showReviews}
               slug={fullPath}
               reviews={reviews}
               totalReview={reviews.length}

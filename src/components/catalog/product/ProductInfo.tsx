@@ -8,11 +8,13 @@ export default async function ProductInfo({
   product,
   slug,
   reviews,
+  showReviews,
   totalReview,
 }: {
   product: ProductData;
   slug: string;
   reviews: ProductReviewNode[];
+  showReviews: boolean;
   totalReview: number;
 }) {
   const [productSwatchReview, tenantWhatsApp, localeCode] = await Promise.all([
@@ -27,6 +29,7 @@ export default async function ProductInfo({
       productSwatchReview={productSwatchReview}
       slug={slug}
       reviews={reviews}
+      showReviews={showReviews}
       totalReview={totalReview}
       tenantWhatsApp={tenantWhatsApp}
       localeCode={localeCode || "es"}

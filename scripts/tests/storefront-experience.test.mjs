@@ -47,6 +47,61 @@ test("Next document accepts the actual component contract, Unicode and omitted f
   assert.equal(documentApi.nextBannerHref("/search/nested?q=one"), "/search/nested?q=one");
 });
 
+test("Clásica distinguishes hidden reviews from a visible empty review section", async () => {
+  const GraphQL = loadSource("src/graphql/catelog/queries/Product.ts", {
+    "../fragments": loadSource("src/graphql/catelog/fragments/index.ts"),
+  });
+  const { print } = require("graphql");
+  assert.match(print(GraphQL.GET_PRODUCT_BY_URL_KEY), /reviews: storefrontReviews/);
+  const product = { id: "1", name: "Café de prueba", urlKey: "cafe", reviews: [{ name: "QA", rating: 5 }] };
+  const graphCalls = [];
+  let result = { ...product, reviews: null };
+  const productInfo = () => null;
+  const noop = () => null;
+  const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
+    "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
+    "@/components/common/skeleton/ProductSkeleton": { ProductDetailSkeleton: noop, RelatedProductSkeleton: noop },
+    "@/utils/constants": { getProductImageUrl: () => null },
+    "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
+    "@/graphql": {
+      GET_PRODUCT_BY_URL_KEY: GraphQL.GET_PRODUCT_BY_URL_KEY,
+      graphqlRequest: async (document) => {
+        graphCalls.push(document);
+        return { products: { data: [result] } };
+      },
+    },
+    "@components/catalog/product/RelatedProductsSection": { RelatedProductsSection: noop },
+    "@components/catalog/product/ProductInfo": { default: productInfo, __esModule: true },
+    "@components/layout/navbar/MobileSearch": { MobileSearchBar: noop },
+    "@/utils/storefront-filters": { buildStorefrontFilterInput: () => ({}) },
+    "@/components/common/StorefrontVisit": { default: noop, __esModule: true },
+    "@/utils/helper": { extractNumericId: (value) => value },
+  });
+  function findProductProps(element) {
+    if (Array.isArray(element)) return element.map(findProductProps).find(Boolean);
+    if (element?.type === productInfo) return element.props;
+    if (element?.props) return findProductProps(element.props.children);
+  }
+
+  const hidden = findProductProps(await renderProduct({ fullPath: "cafe" }));
+  assert.equal(hidden.showReviews, false);
+  assert.equal(hidden.totalReview, 0);
+  assert.deepEqual(hidden.reviews, []);
+  assert.equal(Object.hasOwn(hidden.product, "reviews"), false);
+
+  result = { ...product, reviews: [] };
+  const empty = findProductProps(await renderProduct({ fullPath: "cafe" }));
+  assert.equal(empty.showReviews, true);
+  assert.equal(empty.totalReview, 0);
+
+  result = product;
+  const shown = findProductProps(await renderProduct({ fullPath: "cafe", previewProductId: 1 }));
+  assert.equal(shown.showReviews, true);
+  assert.equal(shown.totalReview, 1);
+  assert.deepEqual(shown.reviews, product.reviews);
+  assert.deepEqual(graphCalls, Array(3).fill(GraphQL.GET_PRODUCT_BY_URL_KEY));
+});
+
 test("editorial limits count Unicode code points exactly like PHP mb_strlen", () => {
   const doc = nextDocument();
   doc.regions.header.settings.brand_name = "🛍️".repeat(40);

@@ -78,7 +78,7 @@ export const GET_PRODUCT_BY_URL_KEY = gql`
           slug
           name
         }
-        reviews {
+        reviews: storefrontReviews {
           ...ProductReview
         }
         variants: storefrontVariants {
