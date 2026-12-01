@@ -3,8 +3,8 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
-  experiencesEnabled, experiencesEnabledForHost, fetchStorefrontExperience,
-  PREVIEW_QUERY_HEADER, StorefrontExperienceError,
+  experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience,
+  PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError,
 } from "./runtime";
 
 /** React memoizes one immutable release for the entire RSC request/shell. */
@@ -29,6 +29,7 @@ export const getVerifiedExperienceContext = cache(async () => {
   if (!experiencesEnabled()) return null;
   const incoming = await headers();
   if (!experiencesEnabledForHost(canonicalExperienceHost(incoming.get("host")))) return null;
+  if (incoming.has(PUBLISHED_PREVIEW_QUERY_HEADER)) return (await getNextPublishedPreview()).experience;
   if (incoming.has(PREVIEW_QUERY_HEADER)) return getNextPreviewExperience();
   if (incoming.has(EXPERIENCE_REQUEST_HEADER)) return getStorefrontExperience();
   // Reserved APIs keep their existing authentication/ownership and cache behavior.
@@ -45,4 +46,16 @@ export const getNextPreviewExperience = cache(async () => {
   return fetchStorefrontExperience({
     host, incoming, previewQuery: query,
   });
+});
+
+export const getNextPublishedPreview = cache(async () => {
+  const incoming = await headers();
+  const host = canonicalExperienceHost(incoming.get("host"));
+  if (!experiencesEnabledForHost(host)) throw new StorefrontExperienceError("published-preview-disabled", 404);
+  const scope = incoming.get(PUBLISHED_PREVIEW_SCOPE_HEADER);
+  const query = incoming.get(PUBLISHED_PREVIEW_QUERY_HEADER);
+  if ((scope !== "home" && scope !== "product") || !query) {
+    throw new StorefrontExperienceError("published-preview-query", 400);
+  }
+  return fetchPublishedPreview(host, scope, query, incoming.get("cookie"));
 });

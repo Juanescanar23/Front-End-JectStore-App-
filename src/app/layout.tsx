@@ -13,11 +13,13 @@ import { ReactQueryProvider } from "@/providers/ReactQueryProvider";
 import { SpeculationRules } from "@components/theme/SpeculationRules";
 import clsx from "clsx";
 import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 import PortalShell from "@/app/portal/PortalShell";
 import { getRequestBaseUrl } from "@/utils/server/request-base-url";
 import { getStorefrontSeoPayload } from "@/utils/server/storefront-seo";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
-import { PREVIEW_QUERY_HEADER } from "@/lib/storefront-experience/runtime";
+import { PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER } from "@/lib/storefront-experience/runtime";
+import { getNextPublishedPreview } from "@/lib/storefront-experience/server";
 
 const LANDLORD_HOST = "app.jectstore.com";
 
@@ -36,6 +38,9 @@ export const outfit = Outfit({
 });
 
 export async function generateMetadata() {
+  if ((await headers()).has(PUBLISHED_PREVIEW_QUERY_HEADER)) {
+    return { robots: { index: false, follow: false, nocache: true } };
+  }
   const baseUrl = await getRequestBaseUrl();
   const landlord = await isLandlordHost();
   const runtimeHost = baseUrl ? new URL(baseUrl).host.replace(/:\d+$/, "") : "";
@@ -60,11 +65,14 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const landlord = await isLandlordHost();
-  const storefrontLocale = await getStorefrontLocaleCode();
-  const htmlLang = storefrontLocale || "es";
   // The proxy removes client-supplied internal headers and sets this marker
   // only for its scoped preview route; backend preview authorization remains.
-  const readonlyPreview = (await headers()).has(PREVIEW_QUERY_HEADER);
+  const requestHeaders = await headers();
+  const publishedPreview = requestHeaders.has(PUBLISHED_PREVIEW_QUERY_HEADER)
+    ? await getNextPublishedPreview().catch(() => null) : undefined;
+  if (publishedPreview === null) notFound();
+  const htmlLang = publishedPreview?.experience.locale || await getStorefrontLocaleCode() || "es";
+  const readonlyPreview = requestHeaders.has(PREVIEW_QUERY_HEADER) || publishedPreview !== undefined;
 
   return (
     <html lang={htmlLang} suppressHydrationWarning>
@@ -102,7 +110,7 @@ export default async function RootLayout({
           outfit.variable
         )}>
         <main>
-        <ThemeProvider>
+        <ThemeProvider themeProps={publishedPreview ? { nonce: requestHeaders.get("x-jectstore-preview-nonce") ?? undefined } : undefined}>
           <SessionProvider readonlyPreview={readonlyPreview}>
             <ToastProvider>
               <ReactQueryProvider>

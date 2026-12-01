@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
@@ -10,7 +11,8 @@ import {
   fetchStorefrontExperience, isExperiencePage, legacyGuestProof,
   nativeDestination, pinForExperience, requestPinForExperience, PIN_MAX_AGE, PREVIEW_PATH,
   PREVIEW_QUERY_HEADER, runtimeSigningKey, safeRequestHeaders,
-  StorefrontClosedError, StorefrontExperienceError, validatePreviewQuery, type ExperiencePin,
+  PUBLISHED_PREVIEW_PATHS, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
+  StorefrontClosedError, StorefrontExperienceError, validatePreviewQuery, validatePublishedPreviewQuery, type ExperiencePin,
 } from "@/lib/storefront-experience/runtime";
 
 function unavailable(error: unknown) {
@@ -28,6 +30,35 @@ export async function proxy(request: NextRequest) {
     const authority = experienceRequestAuthority(request.headers.get("host"));
     const host = canonicalExperienceHost(authority);
     const forwarded = safeRequestHeaders(request.headers, host, request.nextUrl.protocol);
+    const publishedScope =
+      pathname === PUBLISHED_PREVIEW_PATHS.home ? "home" :
+      pathname === PUBLISHED_PREVIEW_PATHS.product ? "product" : null;
+    if (publishedScope) {
+      const responseHeaders = {
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+      };
+      if (!experiencesEnabledForHost(host)) return new NextResponse(null, { status: 404, headers: responseHeaders });
+      try {
+        const query = validatePublishedPreviewQuery(request.nextUrl.search, publishedScope, host);
+        forwarded.set(PUBLISHED_PREVIEW_SCOPE_HEADER, publishedScope);
+        forwarded.set(PUBLISHED_PREVIEW_QUERY_HEADER, query);
+      } catch {
+        return new NextResponse(null, { status: 400, headers: responseHeaders });
+      }
+      // One nonce per uncached HTML response. Next applies it to its own
+      // streaming scripts, leaving merchant HTML unable to execute scripts.
+      const nonce = randomBytes(16).toString("base64");
+      const policy = `frame-ancestors 'self'; sandbox allow-scripts; script-src 'nonce-${nonce}' 'strict-dynamic'; form-action 'none'; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'`;
+      forwarded.set("Content-Security-Policy", policy);
+      forwarded.set("x-jectstore-preview-nonce", nonce);
+      const response = NextResponse.next({ request: { headers: forwarded } });
+      for (const [header, value] of Object.entries(responseHeaders)) response.headers.set(header, value);
+      response.headers.set("X-Frame-Options", "SAMEORIGIN");
+      response.headers.set("Content-Security-Policy", policy);
+      return response;
+    }
     if (pathname === PREVIEW_PATH || pathname === `${PREVIEW_PATH}/`) {
       if (!experiencesEnabledForHost(host)) return new NextResponse(null, { status: 404 });
       runtimeSigningKey();

@@ -192,7 +192,8 @@ export async function graphqlRequest<
     ? await (await import("./storefront-experience/server")).getVerifiedExperienceContext()
     : null;
   const verifiedHost = experience ? requestHeaders?.get("host") || undefined : undefined;
-  const bypassCache = !requestHeaders || options?.noCache || STOREFRONT_REALTIME_MODE || requestHeaders.get("x-jectstore-next-preview-query") !== null;
+  const bypassCache = !requestHeaders || options?.noCache || STOREFRONT_REALTIME_MODE
+    || Boolean(requestHeaders.get("x-jectstore-next-preview-query") || requestHeaders.get("x-jectstore-next-published-preview-query"));
 
   if (bypassCache) {
     const client = getClient(requestHeaders, experience?.locale, verifiedHost);

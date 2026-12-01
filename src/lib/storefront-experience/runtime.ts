@@ -10,6 +10,13 @@ export const PREVIEW_QUERY_HEADER = "x-jectstore-next-preview-query";
 export const PIN_MAX_AGE = 86_400;
 export const REQUEST_PIN_MAX_AGE = 60;
 export const PREVIEW_PATH = "/__storefront-next-preview";
+export const PUBLISHED_PREVIEW_SCOPE_HEADER = "x-jectstore-next-published-preview-scope";
+export const PUBLISHED_PREVIEW_QUERY_HEADER = "x-jectstore-next-published-preview-query";
+export const PUBLISHED_PREVIEW_PATHS = {
+  home: "/__storefront-next-published-preview",
+  product: "/__storefront-next-product-preview",
+} as const;
+export type PublishedPreviewScope = keyof typeof PUBLISHED_PREVIEW_PATHS;
 const PIN_CONTEXT = "jectstore.experience.pin.v1\n";
 const MAX_RESPONSE_BYTES = 262_144;
 const BASE_ENGINES = { "next-current": "next", "visual-debut": "visual" } as const;
@@ -301,6 +308,74 @@ export function validatePreviewQuery(query: string): string {
   }
   // Keep the originally signed byte order/encoding, rather than reserializing it.
   return query.startsWith("?") ? query.slice(1) : query;
+}
+
+export function validatePublishedPreviewQuery(query: string, scope: PublishedPreviewScope, host: string): string {
+  const raw = query.startsWith("?") ? query.slice(1) : query;
+  if (!raw || raw.length > 2048) throw new StorefrontExperienceError("published-preview-query", 400);
+  const parameters = new URLSearchParams(raw);
+  const values: Record<string, RegExp> = {
+    tenant: /^[a-zA-Z0-9_-]{1,128}$/,
+    host: /^[a-z0-9.-]+$/,
+    actor: /^[1-9][0-9]{0,14}$/,
+    session: /^[a-f0-9]{64}$/,
+    revision: /^[1-9][0-9]{0,14}$/,
+    expires: /^[1-9][0-9]{0,14}$/,
+    signature: /^[a-f0-9]{64}$/,
+    ...(scope === "product" ? { product: /^[1-9][0-9]{0,14}$/ } : {}),
+  };
+  const seen = new Set<string>();
+  for (const [key, value] of parameters) {
+    if (!Object.hasOwn(values, key) || seen.has(key) || !values[key].test(value)) {
+      throw new StorefrontExperienceError("published-preview-query", 400);
+    }
+    seen.add(key);
+  }
+  if (seen.size !== Object.keys(values).length || parameters.get("host") !== host) {
+    throw new StorefrontExperienceError("published-preview-query", 400);
+  }
+  // Laravel validates the original byte encoding and order in its signature.
+  return raw;
+}
+
+export async function fetchPublishedPreview(
+  host: string,
+  scope: PublishedPreviewScope,
+  query: string,
+  cookie: string | null,
+  fetcher = fixedBackendRequest,
+): Promise<{ experience: StorefrontExperience; product: { id: number; slug: string } | null }> {
+  if (canonicalExperienceHost(host) !== host || !cookie) throw new StorefrontExperienceError("published-preview-forbidden", 403);
+  const url = new URL(`/api/storefront/next-published-preview/${scope}`, configuredOrigin("backend"));
+  url.search = validatePublishedPreviewQuery(query, scope, host);
+  let response: Response;
+  try {
+    response = await fetcher(url, {
+      method: "GET", headers: { Accept: "application/json", Host: host, Cookie: cookie, "Cache-Control": "no-store" },
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    throw new StorefrontExperienceError("published-preview-backend");
+  }
+  if (!response.ok) throw new StorefrontExperienceError("published-preview-backend", response.status);
+
+  const payload = await responseJson(response);
+  const experience = parseStorefrontExperience(payload, true);
+  if (String(experience.published_revision_id) !== url.searchParams.get("revision")) {
+    throw new StorefrontExperienceError("published-preview-revision");
+  }
+  const rawProduct = object(object(payload).data).product;
+  if (scope === "home") {
+    if (rawProduct !== null) throw new StorefrontExperienceError("published-preview-product");
+    return { experience, product: null };
+  }
+
+  const { id, slug } = object(rawProduct);
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || String(id) !== url.searchParams.get("product")
+    || typeof slug !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_/-]{0,254}$/.test(slug)) {
+    throw new StorefrontExperienceError("published-preview-product");
+  }
+  return { experience, product: { id, slug } };
 }
 
 async function responseJson(response: Response): Promise<unknown> {

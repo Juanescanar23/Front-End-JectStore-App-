@@ -446,6 +446,62 @@ test("[HTTP] public proxy serves a closed shop without changing the buyer's expe
   assert.match(await generic.text(), /No pudimos cargar esta versión de la tienda/);
 });
 
+test("[HTTP] the two published phone previews use the fixed backend and only permit their own panel to frame them", async (t) => {
+  const signature = "1".repeat(64);
+  const query = `tenant=a&host=${HOST}&actor=1&session=${"2".repeat(64)}&revision=11&expires=${NOW + 60}`;
+  const homeQuery = `${query}&signature=${signature}`;
+  const productQuery = `${query}&product=12&signature=${signature}`;
+  const sessionCookie = "fixture_panel_session=authorized";
+  let observed;
+  let productId = 12;
+  const origin = await startHttpFixture(t, (req, res) => {
+    observed = { host: req.headers.host, path: req.url, cookie: req.headers.cookie };
+    const isProduct = req.url.startsWith("/api/storefront/next-published-preview/product?");
+    const expected = isProduct ? productQuery : homeQuery;
+    if (req.url.split("?")[1] !== expected || req.headers.cookie !== sessionCookie) {
+      res.writeHead(403).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience({
+      preview: true, product: isProduct ? { id: productId, slug: "cafe-fixture" } : null,
+    })));
+  });
+  env(t, {
+    STOREFRONT_BACKEND_ORIGIN: origin,
+    STOREFRONT_EXPERIENCES_ENABLED: "true",
+    STOREFRONT_EXPERIENCE_HOST_POLICY: "backend-registered",
+  });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", { "@/lib/storefront-experience/runtime": runtime });
+
+  for (const [scope, signed] of [["home", homeQuery], ["product", productQuery]]) {
+    const request = new NextRequest(`http://${HOST}${runtime.PUBLISHED_PREVIEW_PATHS[scope]}?${signed}`, {
+      headers: { host: HOST, cookie: sessionCookie, "x-jectstore-next-published-preview-scope": "forged" },
+    });
+    const response = await proxy(request);
+    const csp = response.headers.get("content-security-policy");
+    assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.match(csp, /frame-ancestors 'self'; sandbox allow-scripts; script-src 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+    assert.match(csp, /form-action 'none'; connect-src 'none'/);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.equal(response.headers.get("set-cookie"), null);
+    assert.equal(response.headers.get(`x-middleware-request-${runtime.PUBLISHED_PREVIEW_SCOPE_HEADER}`), scope);
+    const result = await runtime.fetchPublishedPreview(HOST, scope, signed, sessionCookie);
+    assert.equal(result.experience.document.template, "next-current");
+    assert.deepEqual(result.product, scope === "home" ? null : { id: 12, slug: "cafe-fixture" });
+    assert.deepEqual(observed, { host: HOST, path: `/api/storefront/next-published-preview/${scope}?${signed}`, cookie: sessionCookie });
+  }
+
+  await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "home", homeQuery, null), /published-preview-forbidden/);
+  await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "home", homeQuery, "fixture_panel_session=other"), /published-preview-backend/);
+  await assert.rejects(() => runtime.fetchPublishedPreview("other.jectstore.test", "home", homeQuery, sessionCookie), /published-preview-query/);
+  await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "product", homeQuery, sessionCookie), /published-preview-query/);
+  await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "home", `${homeQuery}&revision=11`, sessionCookie), /published-preview-query/);
+  productId = 13;
+  await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "product", productQuery, sessionCookie), /published-preview-product/);
+});
+
 test("[HTTP] actual fixed-origin HTTP transport preserves tenant Host and refuses redirects and empty responses", async (t) => {
   let destination = "valid";
   let observedHost;
