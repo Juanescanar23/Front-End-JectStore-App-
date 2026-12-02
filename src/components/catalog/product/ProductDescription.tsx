@@ -15,7 +15,6 @@ import {
   safeParse,
 } from "@utils/helper";
 import Link from "next/link";
-import { buildProductWhatsAppUrl, TenantWhatsAppConfig } from "@/utils/whatsapp";
 import CodQuickCheckout from "@/components/cod/CodQuickCheckout";
 import { resolveLocaleRoot, getStorefrontCopy } from "@/utils/storefront-copy";
 import { resolveProductPrice } from "@/utils/storefront-money";
@@ -26,21 +25,21 @@ import {
 
 export function ProductDescription({
   product,
-  slug,
   reviews,
   showReviews,
   totalReview,
   productSwatchReview,
-  tenantWhatsApp,
+  allowsCheckout,
+  whatsappProductUrl,
   localeCode,
 }: {
   product: ProductData;
-  slug: string;
   reviews: ProductReviewNode[];
   showReviews: boolean;
   totalReview: number;
   productSwatchReview: any;
-  tenantWhatsApp: TenantWhatsAppConfig | null;
+  allowsCheckout: boolean;
+  whatsappProductUrl: string | null;
   localeCode: string | null;
 }) {
   const configurableProductIndexData =
@@ -50,7 +49,6 @@ export function ProductDescription({
   const searchParams = useSearchParams();
   const [userInteracted, setUserInteracted] = useState(false);
   const localeRoot = resolveLocaleRoot(localeCode);
-  const allowsCheckout = tenantWhatsApp?.allowsCheckout !== false;
 
   const superAttributes = productSwatchReview?.superAttributeOptions
     ? safeParse(productSwatchReview.superAttributeOptions)
@@ -96,17 +94,6 @@ export function ProductDescription({
   const handleReviewClick = () => {
     setExpandedKeys(new Set(["2"]));
   };
-
-  const whatsappProductUrl = useMemo(() => {
-    const productPath = `/product/${(slug || "").replace(/^\/+/, "")}`;
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
-
-    return buildProductWhatsAppUrl(tenantWhatsApp, {
-      productName: product.name || "Producto",
-      productPath,
-      origin,
-    });
-  }, [tenantWhatsApp, product.name, slug]);
 
   return (
     <>

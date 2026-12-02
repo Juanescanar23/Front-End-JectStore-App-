@@ -28,10 +28,11 @@ function load(relative, dependencies = {}, globals = {}) {
 }
 const copy = load("src/utils/storefront-copy.ts");
 const money = load("src/utils/storefront-money.ts");
+const whatsapp = load("src/utils/whatsapp.ts", {}, { URL });
 const props = {
   product: { id: "1", name: "Synthetic product", type: "simple", price: "27000" },
   slug: "synthetic-product", reviews: [], totalReview: 0,
-  productSwatchReview: null, tenantWhatsApp: null,
+  productSwatchReview: null, whatsappProductUrl: null, allowsCheckout: true,
 };
 const interop = value => ({ __esModule: true, default: value });
 const empty = () => null;
@@ -52,7 +53,6 @@ const clientDependencies = {
   },
   "next/link": interop(({ children, ...attributes }) => React.createElement("a", attributes, children)),
   "@/components/common/StorefrontLink": interop(({ children, ...attributes }) => React.createElement("a", attributes, children)),
-  "@/utils/whatsapp": { buildProductWhatsAppUrl: () => null },
   "@/components/cod/CodQuickCheckout": interop(empty),
   "@/utils/storefront-copy": copy,
   "@/utils/storefront-money": money,
@@ -143,13 +143,57 @@ test("the real server boundary passes the existing request locale, with the same
       "@/utils/hooks/getProductSwatchAndReview": { getProductWithSwatchAndReview: async slug => { calls.push(slug); return null; } },
       "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
       "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => value },
+      "@/utils/server/request-base-url": { getRequestBaseUrl: async () => null },
+      "@/utils/whatsapp": whatsapp,
     }).default;
     const element = await product(props);
     assert.equal(element.props.localeCode, value || "es");
     assert.equal(element.props.product, props.product);
-    assert.equal(element.props.slug, props.slug);
     assert.equal(element.props.reviews, props.reviews);
     assert.equal(element.props.totalReview, props.totalReview);
+    assert.equal(element.props.whatsappProductUrl, null);
+    assert.equal(element.props.allowsCheckout, true);
     assert.deepEqual(calls, [props.slug]);
+  }
+});
+
+test("the product WhatsApp link has the tenant's absolute URL in SSR and hydration", async () => {
+  const productDescription = "src/components/catalog/product/ProductDescription.tsx";
+  const dependencies = {
+    ...clientDependencies,
+    "@/utils/whatsapp": whatsapp,
+    "@/components/cart/AddToCart": { AddToCart: ({ whatsappUrl }) => React.createElement("a", { href: whatsappUrl }, "WhatsApp") },
+  };
+  const server = load(productDescription, dependencies).ProductDescription;
+  const browser = load(productDescription, dependencies, {
+    window: { location: { origin: "https://different.example.test" } },
+  }).ProductDescription;
+  const tenantWhatsApp = { enabled: true, allowsCheckout: false, waBaseUrl: "https://wa.me/12025550186" };
+  const slug = "tazas/cafe";
+
+  for (const host of ["qa-cafe.staging.jectstore.com", "custom.example.test"]) {
+    const requestBase = load("src/utils/server/request-base-url.ts", {
+      "server-only": {},
+      "next/headers": { headers: async () => new Headers({ host, "x-forwarded-host": host, "x-forwarded-proto": "https" }) },
+    });
+    const product = load("src/components/catalog/product/ProductInfo.tsx", {
+      "react/jsx-runtime": jsx,
+      "./ProductDescription": { ProductDescription: server },
+      "@/utils/hooks/getProductSwatchAndReview": { getProductWithSwatchAndReview: async () => null },
+      "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => tenantWhatsApp },
+      "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+      "@/utils/server/request-base-url": requestBase,
+      "@/utils/whatsapp": whatsapp,
+    }).default;
+    const element = await product({ ...props, slug });
+    const html = renderToStaticMarkup(element);
+    const hydrated = renderToStaticMarkup(React.createElement(browser, element.props));
+    assert.equal(html, hydrated);
+
+    const href = html.match(/href="(https:\/\/wa\.me\/[^"]+)"/)?.[1];
+    assert.ok(href);
+    assert.equal(new URL(href).searchParams.get("text"),
+      `Hola, estoy interesado en: Synthetic product. Link: https://${host}/product/${slug}`);
+    assert.equal(element.props.allowsCheckout, false);
   }
 });
