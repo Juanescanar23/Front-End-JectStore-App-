@@ -3,15 +3,16 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { normalizeCurrencyCode } from "@/utils/storefront-money";
 
-const StorefrontCurrencyContext = createContext<string | null>(null);
+const StorefrontCurrencyContext = createContext<{ currencyCode: string | null; moneyLocale?: string }>({ currencyCode: null });
 
 /** Request-scoped channel metadata supplied by the server; no browser storage. */
-export function StorefrontCurrencyProvider({ currencyCode, children }: { currencyCode: string | null; children: ReactNode }) {
+export function StorefrontCurrencyProvider({ currencyCode, moneyLocale, children }: { currencyCode: string | null; moneyLocale?: string; children: ReactNode }) {
   return (
-    <StorefrontCurrencyContext.Provider value={normalizeCurrencyCode(currencyCode)}>
+    <StorefrontCurrencyContext.Provider value={{ currencyCode: normalizeCurrencyCode(currencyCode), moneyLocale }}>
       {children}
     </StorefrontCurrencyContext.Provider>
   );
 }
 
-export const useStorefrontCurrency = () => useContext(StorefrontCurrencyContext);
+export const useStorefrontCurrency = () => useContext(StorefrontCurrencyContext).currencyCode;
+export const useStorefrontMoneyLocale = () => useContext(StorefrontCurrencyContext).moneyLocale;

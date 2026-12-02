@@ -311,9 +311,32 @@ test("native request authority preserves the validated ingress port without chan
 const query = () => "tenant=fixture&host=a.jectstore.test&channel=1&locale=es&page=7&version=2&actor=1&session=fixture-session-hmac&expires=1793062800&signature=fixture-signature&_editor_preview=fixture-nonce";
 test("preview accepts only the signed fixed-endpoint query, preserving signature byte order", () => {
   assert.equal(runtime.validatePreviewQuery(`?${query()}`), query());
-  for (const bad of [`${query()}&url=https://outside.test`, `${query()}&version=3`, "signature=x", `${query()}&x-tenant-host=b.test`]) {
+  assert.equal(runtime.validatePreviewQuery(`${query()}&panel=1`), `${query()}&panel=1`);
+  for (const bad of [`${query()}&url=https://outside.test`, `${query()}&version=3`, "signature=x", `${query()}&x-tenant-host=b.test`, `${query()}&panel=0`, `${query()}&panel=1&proposal=fake`]) {
     assert.throws(() => runtime.validatePreviewQuery(bad));
   }
+});
+
+test("a panel draft is not a directly navigable or credentialed iframe URL", async (t) => {
+  env(t, {
+    STOREFRONT_EXPERIENCES_ENABLED: "true",
+    STOREFRONT_EXPERIENCE_HOST_POLICY: "backend-registered",
+    STOREFRONT_RUNTIME_SIGNING_KEY: KEY,
+  });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", { "@/lib/storefront-experience/runtime": runtime });
+  const url = `http://${HOST}${runtime.PREVIEW_PATH}?${query()}&panel=1`;
+  const panel = { "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" };
+  for (const headers of [{}, { ...panel, "sec-fetch-dest": "iframe" }, { ...panel, "sec-fetch-site": "cross-site" }]) {
+    const rejected = await proxy(new NextRequest(url, { headers: { host: HOST, ...headers } }));
+    assert.equal(rejected.status, 404);
+  }
+  const allowed = await proxy(new NextRequest(url, { headers: { host: HOST, ...panel } }));
+  assert.equal(allowed.headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.match(allowed.headers.get("content-security-policy"), /frame-ancestors 'self'; sandbox allow-scripts; script-src 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+  assert.match(allowed.headers.get("cache-control"), /no-store/);
+  assert.equal(allowed.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(allowed.headers.get(`x-middleware-request-${runtime.PREVIEW_QUERY_HEADER}`), `${query()}&panel=1`);
 });
 
 test("public fetch is no-store, fixed-target, redirect-denying and does not forward browser credentials", async (t) => {
@@ -502,24 +525,55 @@ test("[HTTP] public proxy serves a closed shop without changing the buyer's expe
   assert.match(await generic.text(), /No pudimos cargar esta versión de la tienda/);
 });
 
+test("[HTTP] the native storefront keeps the panel marker only on an authenticated fetch-shaped preview request", async (t) => {
+  const origin = await startHttpFixture(t, (req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" }).end(
+      JSON.stringify(experience({ engine: "visual", base_key: "visual-debut", document: null })),
+    );
+  });
+  env(t, {
+    STOREFRONT_RUNTIME_SIGNING_KEY: KEY,
+    STOREFRONT_BACKEND_ORIGIN: origin,
+    STOREFRONT_NATIVE_ORIGIN: origin,
+    STOREFRONT_EXPERIENCES_ENABLED: "true",
+    STOREFRONT_EXPERIENCE_HOST_POLICY: "backend-registered",
+  });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", { "@/lib/storefront-experience/runtime": runtime });
+  const incoming = { host: HOST, "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin" };
+  const query = "?_panelVisualPreview=published&_previewMode=visual-debut";
+  for (const [target, dest, expected] of [[query, "empty", "1"], [query, "iframe", null], ["", "empty", null]]) {
+    const request = new NextRequest(`http://${HOST}/${target}`, { headers: { ...incoming, "sec-fetch-dest": dest } });
+    const response = await proxy(request);
+    assert.ok(response.headers.has("x-middleware-rewrite"));
+    assert.equal(response.headers.get("x-middleware-request-x-jectstore-panel-preview"), expected);
+  }
+});
+
 test("[HTTP] the two published phone previews use the fixed backend and only permit their own panel to frame them", async (t) => {
   const signature = "1".repeat(64);
   const query = `tenant=a&host=${HOST}&actor=1&session=${"2".repeat(64)}&revision=11&expires=${NOW + 60}`;
   const homeQuery = `${query}&signature=${signature}`;
   const productQuery = `${query}&product=12&signature=${signature}`;
+  const draftQuery = `${query}&draft=1&product=12&signature=${signature}`;
   const sessionCookie = "fixture_panel_session=authorized";
   let observed;
   let productId = 12;
   const origin = await startHttpFixture(t, (req, res) => {
     observed = { host: req.headers.host, path: req.url, cookie: req.headers.cookie };
     const isProduct = req.url.startsWith("/api/storefront/next-published-preview/product?");
-    const expected = isProduct ? productQuery : homeQuery;
+    const isDraft = new URL(req.url, "http://example.test").searchParams.has("draft");
+    const expected = isDraft ? draftQuery : isProduct ? productQuery : homeQuery;
     if (req.url.split("?")[1] !== expected || req.headers.cookie !== sessionCookie) {
       res.writeHead(403).end();
       return;
     }
+    const draft = {
+      id: productId, type: "simple", name: "Café sin publicar", short_description: "Tueste claro",
+      description_html: "", price: { amount: "42.50", currency: "MXN" }, media: [{ src: "/storage/product/12/coffee.webp" }],
+    };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience({
-      preview: true, product: isProduct ? { id: productId, slug: "cafe-fixture" } : null,
+      preview: true, product: isDraft ? { id: productId, draft } : isProduct ? { id: productId, slug: "cafe-fixture" } : null,
     })));
   });
   env(t, {
@@ -532,7 +586,10 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
 
   for (const [scope, signed] of [["home", homeQuery], ["product", productQuery]]) {
     const request = new NextRequest(`http://${HOST}${runtime.PUBLISHED_PREVIEW_PATHS[scope]}?${signed}`, {
-      headers: { host: HOST, cookie: sessionCookie, "x-jectstore-next-published-preview-scope": "forged" },
+      headers: {
+        host: HOST, cookie: sessionCookie, "x-jectstore-next-published-preview-scope": "forged",
+        "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty",
+      },
     });
     const response = await proxy(request);
     const csp = response.headers.get("content-security-policy");
@@ -554,6 +611,13 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
   await assert.rejects(() => runtime.fetchPublishedPreview("other.jectstore.test", "home", homeQuery, sessionCookie), /published-preview-query/);
   await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "product", homeQuery, sessionCookie), /published-preview-query/);
   await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "home", `${homeQuery}&revision=11`, sessionCookie), /published-preview-query/);
+  const privateDraft = new NextRequest(`http://${HOST}${runtime.PUBLISHED_PREVIEW_PATHS.product}?${draftQuery}`, {
+    headers: { host: HOST, cookie: sessionCookie, "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe" },
+  });
+  assert.equal((await proxy(privateDraft)).status, 404);
+  const draftResult = await runtime.fetchPublishedPreview(HOST, "product", draftQuery, sessionCookie);
+  assert.equal(draftResult.product.draft.name, "Café sin publicar");
+  assert.equal(draftResult.product.draft.storefrontPrice.final, "42.50");
   productId = 13;
   await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "product", productQuery, sessionCookie), /published-preview-product/);
 });

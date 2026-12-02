@@ -5,15 +5,39 @@ export function normalizeCurrencyCode(value: unknown): string | null {
   return /^[A-Z]{3}$/.test(code) ? code : null;
 }
 
-export function formatStorefrontPrice(amount: string, currencyCode: string | null): string {
+const DOLLAR_REGIONS = new Set(["US", "EC", "PA", "SV", "PR"]);
+
+export function storefrontMoneyLocale(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^[a-z]{2,3}(?:-[a-z]{2,8}){0,2}$/i.test(value)) return undefined;
+  try {
+    return Intl.getCanonicalLocales(value)[0];
+  } catch {
+    return undefined;
+  }
+}
+
+export function formatStorefrontPrice(amount: string, currencyCode: string | null, moneyLocale?: string): string {
   if (!currencyCode) return "—";
 
-  return new Intl.NumberFormat(currencyCode === "COP" ? "en-US" : undefined, {
+  const formatter = new Intl.NumberFormat(moneyLocale ?? (currencyCode === "COP" ? "en-US" : undefined), {
     style: "currency",
     currency: currencyCode,
-    currencyDisplay: "narrowSymbol",
+    currencyDisplay: moneyLocale ? "symbol" : "narrowSymbol",
     ...(currencyCode === "COP" ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
-  }).format(parseFloat(amount));
+    ...(moneyLocale ? { useGrouping: "always" } : {}),
+  });
+  const value = parseFloat(amount);
+  if (currencyCode !== "USD" || !DOLLAR_REGIONS.has(moneyLocale?.split("-").at(-1) ?? "")) {
+    return formatter.format(value);
+  }
+
+  const parts = formatter.formatToParts(value);
+  const currency = parts.find((part) => part.type === "currency")?.value;
+  return parts
+    .filter((part, index) => !(part.type === "literal" && /^\s+$/.test(part.value)
+      && /[A-Za-z]/.test(currency ?? "")
+      && (parts[index - 1]?.type === "currency" || parts[index + 1]?.type === "currency")))
+    .map((part) => part.type === "currency" ? "$" : part.value).join("");
 }
 
 export interface StorefrontPrice {

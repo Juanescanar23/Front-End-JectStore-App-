@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import type { ProductNode } from "@/components/catalog/type";
 import { parseNextStorefrontDocument, type NextStorefrontDocument } from "./document";
 
 export const EXPERIENCE_COOKIE = "jectstore_experience";
@@ -17,6 +18,7 @@ export const PUBLISHED_PREVIEW_PATHS = {
   product: "/__storefront-next-product-preview",
 } as const;
 export type PublishedPreviewScope = keyof typeof PUBLISHED_PREVIEW_PATHS;
+type PreviewProduct = { id: number; slug: string } | { id: number; draft: ProductNode };
 const PIN_CONTEXT = "jectstore.experience.pin.v1\n";
 const MAX_RESPONSE_BYTES = 262_144;
 const BASE_ENGINES = { "next-current": "next", "visual-debut": "visual" } as const;
@@ -38,6 +40,7 @@ export type StorefrontExperience = {
   channel: { id: number; code: string };
   locale: string;
   currency: string;
+  money_locale?: string;
   version: number;
   published_revision_id: number | null;
   document: NextStorefrontDocument | null;
@@ -294,7 +297,7 @@ export function safeRequestHeaders(incoming: Headers, host: string, protocol: st
   return result;
 }
 
-const PREVIEW_QUERY_KEYS = new Set(["tenant", "host", "channel", "locale", "page", "version", "proposal", "actor", "session", "expires", "signature", "_editor_preview"]);
+const PREVIEW_QUERY_KEYS = new Set(["tenant", "host", "channel", "locale", "page", "version", "proposal", "panel", "actor", "session", "expires", "signature", "_editor_preview"]);
 export function validatePreviewQuery(query: string): string {
   if (!query || query.length > 4096) throw new StorefrontExperienceError("preview-query", 400);
   const parameters = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
@@ -305,6 +308,9 @@ export function validatePreviewQuery(query: string): string {
   }
   for (const key of ["tenant", "host", "channel", "locale", "page", "version", "actor", "session", "expires", "signature"]) {
     if (!seen.has(key)) throw new StorefrontExperienceError("preview-query", 400);
+  }
+  if (seen.has("panel") && (parameters.get("panel") !== "1" || seen.has("proposal"))) {
+    throw new StorefrontExperienceError("preview-query", 400);
   }
   // Keep the originally signed byte order/encoding, rather than reserializing it.
   return query.startsWith("?") ? query.slice(1) : query;
@@ -322,7 +328,7 @@ export function validatePublishedPreviewQuery(query: string, scope: PublishedPre
     revision: /^[1-9][0-9]{0,14}$/,
     expires: /^[1-9][0-9]{0,14}$/,
     signature: /^[a-f0-9]{64}$/,
-    ...(scope === "product" ? { product: /^[1-9][0-9]{0,14}$/ } : {}),
+    ...(scope === "product" ? { product: /^[1-9][0-9]{0,14}$/, ...(parameters.has("draft") ? { draft: /^1$/ } : {}) } : {}),
   };
   const seen = new Set<string>();
   for (const [key, value] of parameters) {
@@ -344,7 +350,7 @@ export async function fetchPublishedPreview(
   query: string,
   cookie: string | null,
   fetcher = fixedBackendRequest,
-): Promise<{ experience: StorefrontExperience; product: { id: number; slug: string } | null }> {
+): Promise<{ experience: StorefrontExperience; product: PreviewProduct | null }> {
   if (canonicalExperienceHost(host) !== host || !cookie) throw new StorefrontExperienceError("published-preview-forbidden", 403);
   const url = new URL(`/api/storefront/next-published-preview/${scope}`, configuredOrigin("backend"));
   url.search = validatePublishedPreviewQuery(query, scope, host);
@@ -370,12 +376,41 @@ export async function fetchPublishedPreview(
     return { experience, product: null };
   }
 
-  const { id, slug } = object(rawProduct);
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || String(id) !== url.searchParams.get("product")
-    || typeof slug !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_/-]{0,254}$/.test(slug)) {
+  const { id, slug, draft } = object(rawProduct);
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || String(id) !== url.searchParams.get("product")) {
+    throw new StorefrontExperienceError("published-preview-product");
+  }
+  if (url.searchParams.has("draft")) {
+    return { experience, product: { id, draft: draftProduct(draft, id, experience.currency) } };
+  }
+  if (draft !== undefined || typeof slug !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9_/-]{0,254}$/.test(slug)) {
     throw new StorefrontExperienceError("published-preview-product");
   }
   return { experience, product: { id, slug } };
+}
+
+function draftProduct(value: unknown, id: number, currency: string): ProductNode {
+  const { id: projectedId, type, name, short_description, description_html, price, media } = object(value);
+  const { amount, currency: priceCurrency } = object(price);
+  if (projectedId !== id || typeof type !== "string" || !["simple", "configurable", "virtual", "downloadable", "grouped", "bundle", "booking"].includes(type)
+    || typeof name !== "string" || typeof short_description !== "string" || typeof description_html !== "string"
+    || !Array.isArray(media) || media.length > 20 || priceCurrency !== currency
+    || !(amount === null || typeof amount === "string" && /^[0-9]+(?:\.[0-9]+)?$/.test(amount))) {
+    throw new StorefrontExperienceError("published-preview-product");
+  }
+  const images = media.map((image) => {
+    const { src } = object(image);
+    if (typeof src !== "string" || !src.startsWith(`/storage/product/${id}/`)
+      || !/^\/[a-zA-Z0-9_./-]+$/.test(src) || src.slice(1).split("/").some((segment) => ["", ".", ".."].includes(segment))) {
+      throw new StorefrontExperienceError("published-preview-product");
+    }
+    return { url: src };
+  });
+  return {
+    id: String(id), sku: "", type, name, shortDescription: short_description, description: description_html, images,
+    storefrontPrice: amount === null ? null : { regular: amount, final: amount, currencyCode: currency },
+    isSaleable: false, reviews: null,
+  };
 }
 
 async function responseJson(response: Response): Promise<unknown> {
@@ -478,6 +513,23 @@ export async function fetchStorefrontExperience({
     if (error instanceof StorefrontExperienceError) throw error;
     throw new StorefrontExperienceError("backend-unreachable");
   }
+}
+
+/** The default channel and billing country are resolved by Laravel for this host. */
+export async function fetchStorefrontMoneyLocale(host: string, fetcher = fixedBackendRequest): Promise<string | undefined> {
+  if (canonicalExperienceHost(host) !== host) throw new StorefrontExperienceError("host", 400);
+  const url = new URL("/api/storefront/money-locale", configuredOrigin("backend"));
+  const response = await fetcher(url, {
+    method: "GET",
+    headers: new Headers({ Accept: "application/json", Host: host }),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(2500),
+  });
+  if (!response.ok) return undefined;
+  const { data } = object(await responseJson(response));
+  const { money_locale } = object(data);
+  return typeof money_locale === "string" ? money_locale : undefined;
 }
 
 /** Ownership is explicit; runtime/auth/assets must never become native HTML. */

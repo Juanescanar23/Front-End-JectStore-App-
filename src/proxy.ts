@@ -24,6 +24,20 @@ function unavailable(error: unknown) {
   );
 }
 
+function isolatedPreviewPolicy(headers: Headers): string {
+  const nonce = randomBytes(16).toString("base64");
+  const policy = `frame-ancestors 'self'; sandbox allow-scripts; script-src 'nonce-${nonce}' 'strict-dynamic'; form-action 'none'; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'`;
+  headers.set("Content-Security-Policy", policy);
+  headers.set("x-jectstore-preview-nonce", nonce);
+  return policy;
+}
+
+function fromPanel(request: NextRequest): boolean {
+  return request.headers.get("x-jectstore-panel-preview") === "1"
+    && request.headers.get("sec-fetch-site") === "same-origin"
+    && request.headers.get("sec-fetch-dest") === "empty";
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   try {
@@ -39,7 +53,7 @@ export async function proxy(request: NextRequest) {
         "Referrer-Policy": "no-referrer",
         "X-Robots-Tag": "noindex, nofollow, noarchive",
       };
-      if (!experiencesEnabledForHost(host)) return new NextResponse(null, { status: 404, headers: responseHeaders });
+      if (!experiencesEnabledForHost(host) || !fromPanel(request)) return new NextResponse(null, { status: 404, headers: responseHeaders });
       try {
         const query = validatePublishedPreviewQuery(request.nextUrl.search, publishedScope, host);
         forwarded.set(PUBLISHED_PREVIEW_SCOPE_HEADER, publishedScope);
@@ -49,10 +63,7 @@ export async function proxy(request: NextRequest) {
       }
       // One nonce per uncached HTML response. Next applies it to its own
       // streaming scripts, leaving merchant HTML unable to execute scripts.
-      const nonce = randomBytes(16).toString("base64");
-      const policy = `frame-ancestors 'self'; sandbox allow-scripts; script-src 'nonce-${nonce}' 'strict-dynamic'; form-action 'none'; connect-src 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'`;
-      forwarded.set("Content-Security-Policy", policy);
-      forwarded.set("x-jectstore-preview-nonce", nonce);
+      const policy = isolatedPreviewPolicy(forwarded);
       const response = NextResponse.next({ request: { headers: forwarded } });
       for (const [header, value] of Object.entries(responseHeaders)) response.headers.set(header, value);
       response.headers.set("X-Frame-Options", "SAMEORIGIN");
@@ -64,12 +75,22 @@ export async function proxy(request: NextRequest) {
       runtimeSigningKey();
       const query = validatePreviewQuery(request.nextUrl.search);
       forwarded.set(PREVIEW_QUERY_HEADER, query);
-      const locale = new URLSearchParams(query).get("locale");
+      const params = new URLSearchParams(query);
+      const panel = params.get("panel") === "1";
+      if (panel && !fromPanel(request)) {
+        return new NextResponse(null, { status: 404 });
+      }
+      const policy = panel ? isolatedPreviewPolicy(forwarded) : null;
+      const locale = params.get("locale");
       if (locale && /^[A-Za-z]{2,8}(?:[_-][A-Za-z0-9]{2,8})*$/.test(locale)) forwarded.set("x-locale", locale);
       const response = NextResponse.next({ request: { headers: forwarded } });
       response.headers.set("Cache-Control", "private, no-store");
       response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
       response.headers.set("X-Frame-Options", "SAMEORIGIN");
+      if (policy) {
+        response.headers.set("Content-Security-Policy", policy);
+        response.headers.set("Referrer-Policy", "no-referrer");
+      }
       return response;
     }
 
@@ -100,6 +121,11 @@ export async function proxy(request: NextRequest) {
       // The receipt for orders handed off by Next is always rendered here.
       const useNative = experience.engine === "visual" && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/");
       if (useNative) {
+        // Native published previews keep the authenticated panel's fetch
+        // marker after removing all incoming internal headers.
+        if (request.nextUrl.searchParams.get("_panelVisualPreview") === "published" && fromPanel(request)) {
+          forwarded.set("x-jectstore-panel-preview", "1");
+        }
         // The dedicated native ingress is loopback-only and restores this scoped Host.
         forwarded.set("x-jectstore-native-host", authority);
         // Laravel's published-theme resolver validates this exact request release.

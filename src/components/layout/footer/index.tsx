@@ -25,14 +25,16 @@ export default async function Footer({ editorial, branding: editorialBranding }:
 
   return (
     <>
-      <div className="mx-auto my-16 mt-16 sm:mt-0 w-full lg:my-12 md:my-20 md:max-w-4xl px-4 py-8" data-storefront-section-id={editorial ? "region-footer" : undefined}>
-        {editorial ? <ServiceContent serviceData={[]} editorial={editorial.services} /> : isObject(services) && serviceTranslations.length > 0 && (
-          <ServiceContent
-            name={services?.name || undefined}
-            serviceData={serviceTranslations as ThemeCustomizationTranslationNode[]}
-          />
-        )}
-      </div>
+      {(editorial ? editorial.services.length > 0 : isObject(services) && serviceTranslations.length > 0) && (
+        <div className="mx-auto my-16 mt-16 sm:mt-0 w-full lg:my-12 md:my-20 md:max-w-4xl px-4 py-8" data-storefront-section-id={editorial ? "region-footer" : undefined}>
+          {editorial ? <ServiceContent serviceData={[]} editorial={editorial.services} /> : (
+            <ServiceContent
+              name={services?.name || undefined}
+              serviceData={serviceTranslations as ThemeCustomizationTranslationNode[]}
+            />
+          )}
+        </div>
+      )}
       <footer className="hidden lg:block border-t border-neutral-200 text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400" data-storefront-section-id={editorial ? "region-footer" : undefined}>
         <div className="mx-auto flex w-full max-w-screen-2xl flex-col justify-between gap-6 gap-y-6 px-6 py-12 text-sm dark:border-neutral-700 min-[880px]:flex-row min-[880px]:gap-12 min-[880px]:gap-y-20 min-[880px]:px-4">
           <div className="flex flex-col gap-[14px]">

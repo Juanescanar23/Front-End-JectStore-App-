@@ -1,6 +1,6 @@
 "use client";
 
-import { useStorefrontCurrency } from "@/providers/StorefrontCurrencyProvider";
+import { useStorefrontCurrency, useStorefrontMoneyLocale } from "@/providers/StorefrontCurrencyProvider";
 import { formatStorefrontPrice, normalizeCurrencyCode } from "@/utils/storefront-money";
 
 export const Price = ({
@@ -15,11 +15,12 @@ export const Price = ({
   currencyCode?: string | null;
 } & React.ComponentProps<"p">) => {
   const channelCurrency = useStorefrontCurrency();
+  const moneyLocale = useStorefrontMoneyLocale();
   const resolvedCurrency = normalizeCurrencyCode(currencyCode === undefined ? channelCurrency : currencyCode);
 
   return (
     <p className={className} suppressHydrationWarning={true} data-currency={resolvedCurrency ?? undefined} {...rest}>
-      {formatStorefrontPrice(amount, resolvedCurrency)}
+      {formatStorefrontPrice(amount, resolvedCurrency, moneyLocale)}
     </p>
   );
 };

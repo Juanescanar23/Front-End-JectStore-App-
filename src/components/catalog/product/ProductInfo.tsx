@@ -12,16 +12,18 @@ export default async function ProductInfo({
   reviews,
   showReviews,
   totalReview,
+  draftPreview = false,
 }: {
   product: ProductData;
   slug: string;
   reviews: ProductReviewNode[];
   showReviews: boolean;
   totalReview: number;
+  draftPreview?: boolean;
 }) {
   const [productSwatchReview, tenantWhatsApp, localeCode, origin] = await Promise.all([
-    getProductWithSwatchAndReview(slug),
-    getTenantWhatsAppConfig(),
+    draftPreview ? null : getProductWithSwatchAndReview(slug),
+    draftPreview ? null : getTenantWhatsAppConfig(),
     getStorefrontLocaleCode(),
     getRequestBaseUrl(),
   ]);
@@ -41,6 +43,7 @@ export default async function ProductInfo({
       allowsCheckout={tenantWhatsApp?.allowsCheckout !== false}
       whatsappProductUrl={whatsappProductUrl}
       localeCode={localeCode || "es"}
+      draftPreview={draftPreview}
     />
   );
 }
