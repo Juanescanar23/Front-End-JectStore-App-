@@ -18,34 +18,53 @@ const FloatingWhatsAppButton: FC<Props> = ({ href }) => {
     if (!anchor || !pathname?.startsWith("/product/")) return;
 
     let intersection: IntersectionObserver | undefined;
+    let observedActions: Element | undefined;
+    let observedMargin = "";
     const observe = () => {
-      const actions = document.querySelector("[data-product-actions]");
-      if (!actions) return;
+      const actions = [...document.querySelectorAll("[data-product-actions]")]
+        .find((action) => action.getClientRects().length > 0);
+      if (!actions) {
+        if (observedActions) {
+          intersection?.disconnect();
+          intersection = undefined;
+          observedActions = undefined;
+          setCoveredPath(null);
+        }
+        return;
+      }
 
-      insertion.disconnect();
-      intersection?.disconnect();
       const { top, right, bottom, left } = anchor.getBoundingClientRect();
       const { clientWidth, clientHeight } = document.documentElement;
       const topMargin = Math.max(0, top - 8);
       const rightMargin = Math.max(0, clientWidth - right - 8);
       const bottomMargin = Math.max(0, clientHeight - bottom - 8);
       const leftMargin = Math.max(0, left - 8);
+      const rootMargin = `-${topMargin}px -${rightMargin}px -${bottomMargin}px -${leftMargin}px`;
+      if (actions === observedActions && rootMargin === observedMargin) return;
 
       // Limit the viewport intersection to the button's area plus clearance.
-      intersection = new IntersectionObserver(([entry]) => {
-        setCoveredPath(entry.isIntersecting ? pathname : null);
-      }, { rootMargin: `-${topMargin}px -${rightMargin}px -${bottomMargin}px -${leftMargin}px` });
-      intersection.observe(actions);
+      intersection?.disconnect();
+      observedActions = actions;
+      observedMargin = rootMargin;
+      const nextIntersection = new IntersectionObserver(([entry]) => {
+        if (intersection === nextIntersection) setCoveredPath(entry.isIntersecting ? pathname : null);
+      }, { rootMargin });
+      intersection = nextIntersection;
+      nextIntersection.observe(actions);
     };
 
     const insertion = new MutationObserver(observe);
-    // Product content can arrive after the shared shell through Suspense.
-    insertion.observe(document.body, { childList: true, subtree: true });
+    // The streamed actions can start hidden or be replaced during hydration.
+    insertion.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    const size = new ResizeObserver(observe);
+    size.observe(anchor);
     observe();
     window.addEventListener("resize", observe);
     return () => {
       insertion.disconnect();
+      size.disconnect();
       intersection?.disconnect();
+      intersection = undefined;
       window.removeEventListener("resize", observe);
     };
   }, [href, pathname]);
