@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
-  ProductDetailSkeleton,
+  ProductGallerySkeleton,
+  ProductInfoSkeleton,
   RelatedProductSkeleton,
 } from "@/components/common/skeleton/ProductSkeleton";
 import {
@@ -190,12 +191,12 @@ export default async function StorefrontProductDetail({
       />}
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-y-4 rounded-lg px-4 pb-0 pt-4 xss:px-7.5 sm:gap-y-6 md:py-7.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(420px,36rem)] lg:items-start lg:gap-10 xl:grid-cols-[minmax(0,1.02fr)_minmax(460px,40rem)] xl:gap-14">
         <div className="h-full w-full min-w-0">
-          <Suspense fallback={<ProductDetailSkeleton />}>
+          <Suspense fallback={<ProductGallerySkeleton />}>
             <HeroCarousel images={heroImages} />
           </Suspense>
         </div>
         <div className="w-full min-w-0">
-          <Suspense fallback={<ProductDetailSkeleton />}>
+          <Suspense fallback={<ProductInfoSkeleton />}>
             <ProductInfo
               product={productData}
               showReviews={showReviews}
