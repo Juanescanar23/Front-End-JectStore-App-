@@ -22,7 +22,8 @@ export function GridTileImage({
     title: string;
     page?: string;
     amount: string;
-    currencyCode: string;
+    currencyCode?: string | null;
+    previousAmount?: string | null;
     position?: "bottom" | "center" | "left";
   };
 } & React.ComponentProps<typeof Image>) {
@@ -87,6 +88,7 @@ export function GridTileImage({
         <Label
           amount={label.amount}
           currencyCode={label.currencyCode}
+          previousAmount={label.previousAmount}
           page={label.page}
           position={label.position}
           title={label.title}

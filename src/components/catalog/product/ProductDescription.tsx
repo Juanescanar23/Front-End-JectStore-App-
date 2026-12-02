@@ -12,13 +12,13 @@ import { ProductData, ProductReviewNode } from "../type";
 import {
   extractNumericId,
   safeCurrencyCode,
-  safePriceValue,
   safeParse,
 } from "@utils/helper";
 import Link from "next/link";
 import { buildProductWhatsAppUrl, TenantWhatsAppConfig } from "@/utils/whatsapp";
 import CodQuickCheckout from "@/components/cod/CodQuickCheckout";
 import { resolveLocaleRoot, getStorefrontCopy } from "@/utils/storefront-copy";
+import { resolveProductPrice } from "@/utils/storefront-money";
 import {
   resolveProductPurchaseState,
   SOLD_OUT_WHATSAPP_HELPER,
@@ -43,8 +43,6 @@ export function ProductDescription({
   tenantWhatsApp: TenantWhatsAppConfig | null;
   localeCode: string | null;
 }) {
-  const priceValue = safePriceValue(product);
-  const currencyCode = safeCurrencyCode(product);
   const configurableProductIndexData =
     safeParse<Record<string, Record<string, number>>>(
       productSwatchReview?.combinations
@@ -71,6 +69,13 @@ export function ProductDescription({
     () => resolveProductPurchaseState(product, selectedVariantId),
     [product, selectedVariantId],
   );
+  const pricedProduct = purchaseState.selectedVariant ?? product;
+  const price = resolveProductPrice(
+    pricedProduct.storefrontPrice,
+    typeof pricedProduct.price === "object" ? pricedProduct.price?.value : pricedProduct.price,
+    safeCurrencyCode(pricedProduct),
+  );
+  const showFromPrice = product.type === "configurable" && !purchaseState.selectedVariant;
 
   const additionalData = productSwatchReview?.attributeValues || [];
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
@@ -97,11 +102,11 @@ export function ProductDescription({
     const origin = typeof window !== "undefined" ? window.location.origin : "";
 
     return buildProductWhatsAppUrl(tenantWhatsApp, {
-      productName: product?.name || "Producto",
+      productName: product.name || "Producto",
       productPath,
       origin,
     });
-  }, [tenantWhatsApp, product?.name, slug]);
+  }, [tenantWhatsApp, product.name, slug]);
 
   return (
     <>
@@ -119,17 +124,22 @@ export function ProductDescription({
         </h1>
 
         <div className="flex w-auto justify-between items-baseline gap-y-2 py-4 xs:flex-row xs:gap-y-0 sm:py-6 flex-wrap">
-          <div className="flex gap-4 items-baseline">
-            {product?.type === "configurable" && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline">
+            {showFromPrice && (
               <p className="text-base text-gray-600 dark:text-gray-400">
                 {getStorefrontCopy("asLowAs", localeRoot)}
               </p>
             )}
             <Price
-              amount={String(priceValue)}
-              currencyCode={currencyCode}
+              amount={price.amount}
+              currencyCode={price.currencyCode}
               className="font-outfit text-xl md:text-2xl font-semibold"
             />
+            {!showFromPrice && price.previousAmount !== null && (
+              <del className="text-sm text-gray-600 dark:text-gray-400">
+                <Price amount={price.previousAmount} currencyCode={price.currencyCode} />
+              </del>
+            )}
           </div>
 
           {showReviews && (

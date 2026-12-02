@@ -29,13 +29,12 @@ export function ProductsSection({ title, description, products }: ProductsSectio
       <Grid className="grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         {linkedProducts.map(({ item, urlKey, index }) => {
           const imageUrl = getProductImageUrl(item) || NOT_IMAGE;
-          const price = item?.price ?? "0";
-          const specialPrice = item?.specialPrice ?? null;
           return (
             <ProductCard
               key={item.id ?? index}
               imageUrl={imageUrl || ""}
-              price={String(price)}
+              price={item.price}
+              storefrontPrice={item.storefrontPrice}
               product={{
                 urlKey,
                 name: item?.name || item.sku,
@@ -43,7 +42,6 @@ export function ProductsSection({ title, description, products }: ProductsSectio
                 type: item.type,
                 isSaleable: item.isSaleable,
               }}
-              specialPrice={specialPrice ? String(specialPrice) : undefined}
             />
           );
         })}

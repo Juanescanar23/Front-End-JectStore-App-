@@ -104,10 +104,7 @@ async function getSingleProduct(urlKey: string) {
       {
         input,
       },
-      {
-        tags: ["products", `product-${urlKey}`],
-        life: "hours",
-      }
+      { noCache: true }
     );
 
     return dataById?.products?.data?.[0] || null;

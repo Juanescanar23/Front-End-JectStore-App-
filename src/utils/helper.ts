@@ -329,29 +329,6 @@ export const getValidTitle = (text: string) => {
 }
 
 
-export function safePriceValue(product: ProductData): number {
-  const getNumber = (value: unknown): number => {
-    if (typeof value === "number") return value;
-    if (typeof value === "string") {
-      const parsed = parseFloat(value);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      typeof (value as { value?: number }).value === "number"
-    ) {
-      return (value as { value: number }).value;
-    }
-    return 0;
-  };
-
-  const special = getNumber(product?.specialPrice);
-  if (special > 0) return special;
-
-  return getNumber(product?.price);
-}
-
 export function safeCurrencyCode(product: ProductData): string | undefined {
   if (product?.priceHtml?.currencyCode) return product.priceHtml.currencyCode;
 

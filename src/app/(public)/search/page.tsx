@@ -118,10 +118,7 @@ export default async function SearchPage({
     data = await graphqlRequest<ProductsResponse>(
       GET_PRODUCTS,
       { input },
-      {
-        tags: ["products"],
-        life: "minutes",
-      }
+      { noCache: true }
     );
   } catch (error) {
     console.error("Unable to resolve storefront search page:", error);

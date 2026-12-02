@@ -71,8 +71,8 @@ const ProductCarousel: FC<ProductCarouselProps> = async ({ options, itemCount = 
               : product.cacheBaseImage
                 ? [product.cacheBaseImage]
                 : undefined,
-            price: product.price ?? "0",
-            specialPrice: product.specialPrice ?? undefined,
+            price: product.price,
+            storefrontPrice: product.storefrontPrice,
             isSaleable: product.isSaleable,
             type: product.type || "simple",
           }));
