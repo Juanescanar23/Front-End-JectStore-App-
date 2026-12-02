@@ -45,9 +45,9 @@ test("the floating button follows visible product actions across streaming and l
     "next/navigation": { usePathname: () => pathname },
     "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
   };
-  const module = { exports: {} };
+  const fixtureModule = { exports: {} };
   vm.runInNewContext(compiled, {
-    module, exports: module.exports, IntersectionObserver,
+    module: fixtureModule, exports: fixtureModule.exports, IntersectionObserver,
     require(name) {
       assert.ok(Object.hasOwn(dependencies, name));
       return dependencies[name];
@@ -70,7 +70,7 @@ test("the floating button follows visible product actions across streaming and l
       disconnect() { sizeDisconnected = true; }
     },
   });
-  module.exports.default({ href: "https://wa.me" });
+  fixtureModule.exports.default({ href: "https://wa.me" });
 
   assert.equal(observers.length, 0, "hidden streamed markup must not claim the observer");
   groups = [streamed, hydrated];
