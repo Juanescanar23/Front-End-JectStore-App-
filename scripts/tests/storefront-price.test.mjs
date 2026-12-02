@@ -23,7 +23,10 @@ function sourceLoader({ locale = "en-US", mocks = {} } = {}) {
   const cache = new Map();
   // Model different host/browser default locales without changing global Intl.
   // Explicit locales still use the actual runtime formatter.
-  const fixtureIntl = { NumberFormat: function NumberFormat(locales, options) { return new Intl.NumberFormat(locales ?? locale, options); } };
+  const fixtureIntl = {
+    getCanonicalLocales: Intl.getCanonicalLocales,
+    NumberFormat: function NumberFormat(locales, options) { return new Intl.NumberFormat(locales ?? locale, options); },
+  };
   const load = (relative) => {
     const candidate = path.isAbsolute(relative) ? relative : path.join(root, relative);
     const file = [candidate, `${candidate}.ts`, `${candidate}.tsx`].find((name) => existsSync(name));
@@ -117,15 +120,25 @@ test("actual provider supplies the channel unit, explicit currency wins, and exp
 
 test("server wrapper uses verified experience currency first and isolates legacy/new channel contexts", async () => {
   const results = await Promise.all([
-    { host: "existing-cop.test", experience: { currency: "COP" }, channel: "USD", expectedQueries: 0, expected: "$3,499,000" },
-    { host: "new-mxn.test", experience: null, channel: "MXN", expectedQueries: 1, expected: baseline("3499000.00", "MXN") },
-    { host: "existing-usd.test", experience: null, channel: "USD", expectedQueries: 1, expected: baseline("3499000.00", "USD") },
+    { host: "existing-cop.test", experience: { currency: "COP", money_locale: "es-CO" }, channel: "USD", expectedQueries: 0, expected: "$ 3.499.000" },
+    { host: "new-mxn.test", experience: null, channel: "MXN", legacyLocale: "es-MX", expectedQueries: 1, expected: "$3,499,000.00" },
+    { host: "existing-usd.test", experience: null, channel: "USD", legacyLocale: "es-EC", expectedQueries: 1, expected: "$3.499.000,00" },
   ].map(async (scenario) => {
     let queries = 0;
+    let localeQueries = 0;
     const load = sourceLoader({ mocks: {
       "server-only": {},
       "./MainProvider": { MainProvider: passthrough },
       "@/lib/storefront-experience/server": { getVerifiedExperienceContext: async () => scenario.experience },
+      "next/headers": { headers: async () => ({ get: (key) => key === "host" ? scenario.host : "other-tenant.test" }) },
+      "@/lib/storefront-experience/runtime": {
+        canonicalExperienceHost: (host) => host,
+        fetchStorefrontMoneyLocale: async (host) => {
+          localeQueries++;
+          assert.equal(host, scenario.host);
+          return scenario.legacyLocale;
+        },
+      },
       "@/lib/graphql-fetch": { graphqlRequest: async (_query, variables, options) => {
         queries++; assert.equal(variables, undefined); assert.deepEqual(JSON.parse(JSON.stringify(options)), { tags: ["channel"], life: "hours" });
         return { getDefaultChannel: { baseCurrency: { code: scenario.channel } } };
@@ -136,6 +149,7 @@ test("server wrapper uses verified experience currency first and isolates legacy
     const html = renderToStaticMarkup(await AppWrapper({ children: React.createElement(Price, { amount: "3499000.00" }) }));
     assert.equal(text(html), scenario.expected, scenario.host);
     assert.equal(queries, scenario.expectedQueries);
+    assert.equal(localeQueries, scenario.legacyLocale ? 1 : 0);
     return html;
   }));
   assert.notEqual(results[0], results[1]);

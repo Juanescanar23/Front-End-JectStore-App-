@@ -38,6 +38,7 @@ export type StorefrontExperience = {
   channel: { id: number; code: string };
   locale: string;
   currency: string;
+  money_locale?: string;
   version: number;
   published_revision_id: number | null;
   document: NextStorefrontDocument | null;
@@ -478,6 +479,23 @@ export async function fetchStorefrontExperience({
     if (error instanceof StorefrontExperienceError) throw error;
     throw new StorefrontExperienceError("backend-unreachable");
   }
+}
+
+/** The default channel and billing country are resolved by Laravel for this host. */
+export async function fetchStorefrontMoneyLocale(host: string, fetcher = fixedBackendRequest): Promise<string | undefined> {
+  if (canonicalExperienceHost(host) !== host) throw new StorefrontExperienceError("host", 400);
+  const url = new URL("/api/storefront/money-locale", configuredOrigin("backend"));
+  const response = await fetcher(url, {
+    method: "GET",
+    headers: new Headers({ Accept: "application/json", Host: host }),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(2500),
+  });
+  if (!response.ok) return undefined;
+  const { data } = object(await responseJson(response));
+  const { money_locale } = object(data);
+  return typeof money_locale === "string" ? money_locale : undefined;
 }
 
 /** Ownership is explicit; runtime/auth/assets must never become native HTML. */
