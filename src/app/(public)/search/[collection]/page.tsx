@@ -173,10 +173,7 @@ export default async function CategoryPage({
     data = await graphqlRequest<ProductsResponse>(
       GET_FILTER_PRODUCTS,
       { input },
-      {
-        tags: ["products", "categories", `category-${categorySlug}`],
-        life: "minutes",
-      }
+      { noCache: true }
     );
   } catch (error) {
     console.error("Unable to resolve category products:", error);

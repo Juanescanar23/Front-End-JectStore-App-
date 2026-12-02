@@ -159,9 +159,20 @@ test("an all-invalid or missing-URL collection omits the whole section, not an e
   assert.deepEqual(result.additions, []);
 });
 
-test("special price still uses the real Price component without changing the amount", () => {
-  const result = renderSection({ currency: "MXN", products: [product({ specialPrice: "1150.00" })] });
-  assert.deepEqual(prices(result.html), [{ currency: "MXN", text: new Intl.NumberFormat(undefined, { style: "currency", currency: "MXN", currencyDisplay: "narrowSymbol" }).format(1150) }]);
+test("related products display the effective price and strike the regular price only for an active discount", () => {
+  const storefrontPrice = { regular: "1500.00", final: "1150.00", currencyCode: "MXN" };
+  const quote = (details) => renderSection({ currency: "COP", products: [product({ specialPrice: "125.00", storefrontPrice, ...details })] }).html;
+  const format = new Intl.NumberFormat(undefined, { style: "currency", currency: "MXN", currencyDisplay: "narrowSymbol" });
+  const sale = quote();
+  assert.deepEqual(prices(sale), [1150, 1500].map(amount => ({ currency: "MXN", text: format.format(amount) })));
+  assert.match(sale, /<del\b/);
+  const regular = quote({ storefrontPrice: { ...storefrontPrice, final: storefrontPrice.regular } });
+  assert.deepEqual(prices(regular), [{ currency: "MXN", text: format.format(1500) }]);
+  assert.doesNotMatch(regular, /<del\b/);
+  const configurable = quote({ type: "configurable" });
+  assert.match(configurable, /Desde/);
+  assert.deepEqual(prices(configurable), [{ currency: "MXN", text: format.format(1150) }]);
+  assert.doesNotMatch(configurable, /<del\b/);
 });
 
 test("all incumbent classes, titles, description and fixed card props remain unchanged", () => {
@@ -170,5 +181,5 @@ test("all incumbent classes, titles, description and fixed card props remain unc
   assert.equal(sha(JSON.stringify(classes(candidate))), "ca60bd73a4ec46e2f7a626947dac0dabcc58f43120bb3e57221b8b26e28d3209");
   assert.match(candidate, /<h2[^>]*>\{title\}<\/h2>/);
   assert.match(candidate, /<p[^>]*>\{description\}<\/p>/);
-  for (const fragment of ['price={String(price)}', 'specialPrice={specialPrice ? String(specialPrice) : undefined}', 'name: item?.name || item.sku', 'id: item.id', 'type: item.type']) assert.ok(candidate.includes(fragment), fragment);
+  for (const fragment of ['price={item.price}', 'storefrontPrice={item.storefrontPrice}', 'name: item?.name || item.sku', 'id: item.id', 'type: item.type']) assert.ok(candidate.includes(fragment), fragment);
 });

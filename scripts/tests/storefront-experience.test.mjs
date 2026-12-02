@@ -65,7 +65,8 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
     "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
     "@/graphql": {
       GET_PRODUCT_BY_URL_KEY: GraphQL.GET_PRODUCT_BY_URL_KEY,
-      graphqlRequest: async (document) => {
+      graphqlRequest: async (document, _variables, options) => {
+        assert.equal(options.noCache, true, "Price reads must not serve quotes beyond their validity");
         graphCalls.push(document);
         return { products: { data: [result] } };
       },
@@ -699,6 +700,10 @@ test("actual GraphQL cache scope uses verified channel/locale/engine/revision, n
 
 test("actual product layouts pass authoritative currency unchanged on desktop and mobile", async () => {
   const products = [1, 2, 3].map((id) => ({ id: String(id), sku: `sku${id}`, name: `Product ${id}`, urlKey: `product-${id}`, price: "123.45", type: "simple" }));
+  const storefrontPrice = { regular: "123.45", final: "118.25", currencyCode: "COP" };
+  products[0].storefrontPrice = storefrontPrice;
+  products[2].storefrontPrice = storefrontPrice;
+  products[2].type = "configurable";
   const jsx = { jsx: element, jsxs: element, Fragment: "Fragment" };
   const carousel = loadSource("src/components/home/ProductCarousel.tsx", {
     "react/jsx-runtime": jsx, "../../lib/graphql-fetch": { graphqlRequestNoCache: async () => ({ products: { data: products } }) },
@@ -709,6 +714,7 @@ test("actual product layouts pass authoritative currency unchanged on desktop an
   for (const layout of ["three-item", "grid"]) {
     const tree = await carousel({ options: { title: "Products", description: "Copy", filters: {} }, currency: "MXN", layout });
     assert.equal(tree.props.currency, "MXN"); assert.equal(tree.props.products[0].price, "123.45");
+    assert.deepEqual(tree.props.products[0].storefrontPrice, storefrontPrice);
   }
   assert.equal((await carousel({ options: { filters: {} } })).props.currency, "COP", "Legacy reads the channel instead of assuming USD");
   for (const desktop of [true, false]) {
@@ -725,7 +731,12 @@ test("actual product layouts pass authoritative currency unchanged on desktop an
       return { ...node, props: { ...node.props, children: expand(node.props?.children) } };
     };
     const tiles = nodes(expand(grid({ title: "Products", description: "Copy", products, currency: "MXN" })), "Tile");
-    assert.equal(tiles.length, 3); assert.ok(tiles.every((tile) => tile.props.label.currencyCode === "MXN" && tile.props.label.amount === "123.45"));
+    assert.equal(tiles.length, 3);
+    assert.deepEqual(tiles.map(({ props: { label } }) => [label.currencyCode, label.amount, label.previousAmount]), [
+      ["COP", "118.25", "123.45"],
+      ["MXN", "123.45", null],
+      ["COP", "118.25", null],
+    ]);
   }
 });
 

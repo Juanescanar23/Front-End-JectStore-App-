@@ -27,6 +27,7 @@ function load(relative, dependencies = {}, globals = {}) {
   return loaded.exports;
 }
 const copy = load("src/utils/storefront-copy.ts");
+const money = load("src/utils/storefront-money.ts");
 const props = {
   product: { id: "1", name: "Synthetic product", type: "simple", price: "27000" },
   slug: "synthetic-product", reviews: [], totalReview: 0,
@@ -36,7 +37,8 @@ const interop = value => ({ __esModule: true, default: value });
 const empty = () => null;
 const clientDependencies = {
   react: React, "react/jsx-runtime": jsx,
-  "@/components/theme/ui/Price": { Price: empty },
+  "@/components/theme/ui/Price": { Price: ({ amount, currencyCode, className }) =>
+    React.createElement("p", { "data-amount": amount, "data-currency": currencyCode, className }) },
   "@/components/common/Rating": { Rating: empty },
   "@/components/cart/AddToCart": { AddToCart: empty },
   "./VariantSelector": { VariantSelector: empty },
@@ -45,7 +47,7 @@ const clientDependencies = {
   "next/navigation": { useSearchParams: () => new URLSearchParams() },
   "@components/theme/search/Prose": interop(empty),
   "@utils/helper": {
-    safePriceValue: () => 27000, safeCurrencyCode: () => "COP",
+    safeCurrencyCode: () => "COP",
     safeParse: value => value, extractNumericId: value => Number(value),
   },
   "next/link": interop(({ children, ...attributes }) => React.createElement("a", attributes, children)),
@@ -53,6 +55,7 @@ const clientDependencies = {
   "@/utils/whatsapp": { buildProductWhatsAppUrl: () => null },
   "@/components/cod/CodQuickCheckout": interop(empty),
   "@/utils/storefront-copy": copy,
+  "@/utils/storefront-money": money,
   "@/utils/product-commerce": {
     resolveProductPurchaseState: () => ({ isSaleable: true, showWhatsAppCta: false, statusLabel: "Disponible" }),
     SOLD_OUT_WHATSAPP_HELPER: "Synthetic fixture",
@@ -79,6 +82,57 @@ for (const [localeCode, expected] of [["es", "Inicio /"], ["es-MX", "Inicio /"],
     assert.equal((server.match(/<h1\b/g) || []).length, 1);
   });
 }
+
+test("the detail's prevailing price and previous price come from the storefront quote", () => {
+  const { ProductDescription } = load("src/components/catalog/product/ProductDescription.tsx", clientDependencies);
+  const storefrontPrice = { regular: "50000.00", final: "39000.00", currencyCode: "COP" };
+  const render = (quote) => renderToStaticMarkup(React.createElement(ProductDescription, {
+    ...props, localeCode: "es", product: { ...props.product, specialPrice: "20000.00", storefrontPrice: quote },
+  }));
+  const onSale = render(storefrontPrice);
+  assert.match(onSale, /<p data-amount="39000.00" data-currency="COP" class="font-outfit text-xl md:text-2xl font-semibold">/);
+  assert.match(onSale, /<del [^>]+><p data-amount="50000.00" data-currency="COP">/);
+  assert.doesNotMatch(onSale, /data-amount="20000.00"/);
+  const regularPrice = render({ ...storefrontPrice, final: storefrontPrice.regular });
+  assert.doesNotMatch(regularPrice, /<del\b|data-amount="20000.00"/);
+  assert.match(regularPrice, /data-amount="50000.00"/);
+});
+
+test("the exact variant price replaces the configurable starting price", () => {
+  const variantHelper = load("src/utils/hooks/useVariantInfo.ts", { "../helper": { safeParse: JSON.parse } });
+  const productCommerce = load("src/utils/product-commerce.ts");
+  const product = {
+    ...props.product, type: "configurable",
+    storefrontPrice: { regular: "50000.00", final: "39000.00", currencyCode: "COP" },
+    variants: [
+      { id: "15", isSaleable: true, storefrontPrice: { regular: "50000.00", final: "39000.00", currencyCode: "COP" } },
+      { id: "16", isSaleable: true, storefrontPrice: { regular: "70000.00", final: "62000.00", currencyCode: "COP" } },
+    ],
+  };
+  const productSwatchReview = {
+    superAttributes: [{ code: "size", options: [{ id: 1 }, { id: 2 }] }],
+    combinations: JSON.stringify({ 15: { size: 1 }, 16: { size: 2 } }),
+  };
+  const render = (value = "") => {
+    const { ProductDescription } = load("src/components/catalog/product/ProductDescription.tsx", {
+      ...clientDependencies,
+      "@utils/hooks/useVariantInfo": variantHelper,
+      "@utils/helper": { ...clientDependencies["@utils/helper"], safeParse: JSON.parse },
+      "@/utils/product-commerce": productCommerce,
+      "next/navigation": { useSearchParams: () => new URLSearchParams(value) },
+    });
+    return renderToStaticMarkup(React.createElement(ProductDescription, { ...props, product, productSwatchReview, localeCode: "es" }));
+  };
+  const starting = render();
+  assert.match(starting, />Desde<\/p>/);
+  assert.match(starting, /data-amount="39000.00"/);
+  assert.doesNotMatch(starting, /<del\b/);
+  assert.match(render("size=1"), /<del [^>]+><p data-amount="50000.00"/);
+  const selected = render("size=2");
+  assert.doesNotMatch(selected, />Desde<\/p>|data-amount="39000.00"/);
+  assert.match(selected, /data-amount="62000.00"/);
+  assert.match(selected, /<del [^>]+><p data-amount="70000.00"/);
+});
 
 test("the real server boundary passes the existing request locale, with the same fallback as the root layout", async () => {
   for (const value of ["es", "en-CA", undefined]) {

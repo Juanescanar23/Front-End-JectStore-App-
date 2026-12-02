@@ -19,15 +19,14 @@ const Theme = ({ title, description, products, currency }: ProductsSectionProps 
         <ul className="m-0 grid grid-cols-2 justify-center gap-5 md:gap-11.5 p-0 xss:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
          {products.map((item, index) => {
                  const imageUrl = getProductImageUrl(item);
-                 const price = item?.price ?? "0";
-                 const specialPrice = item?.specialPrice ?? null;
 
             return (
               <ProductCard
                 key={item.id ?? index}
                 currency={currency}
                 imageUrl={imageUrl || ""}
-                price={String(price)}
+                price={item.price}
+                storefrontPrice={item.storefrontPrice}
                 product={{
                   urlKey: item.urlKey || item.sku,
                   name: item?.name || item.sku,
@@ -35,7 +34,6 @@ const Theme = ({ title, description, products, currency }: ProductsSectionProps 
                   type: item.type,
                   isSaleable : item.isSaleable
                 }}
-                specialPrice={specialPrice ? String(specialPrice) : undefined}
               />
             );
           })}

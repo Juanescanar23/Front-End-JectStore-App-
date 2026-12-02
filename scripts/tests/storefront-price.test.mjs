@@ -68,6 +68,18 @@ test("actual Price renders COP without decimals, with grouping, zero and negativ
   }
 });
 
+test("product quote precedence preserves decimal amounts and suppresses unsafe comparisons", () => {
+  const { resolveProductPrice } = sourceLoader()("src/utils/storefront-money.ts");
+  const resolve = (quote) => ({ ...resolveProductPrice(quote, "14.30", "USD") });
+  const current = { regular: "70.5000", final: "62.2500", currencyCode: "MXN" };
+  assert.deepEqual(resolve(current), { amount: "62.2500", currencyCode: "MXN", previousAmount: "70.5000" });
+  assert.deepEqual(resolve({ ...current, final: "70.50" }), { amount: "70.50", currencyCode: "MXN", previousAmount: null });
+  assert.deepEqual(resolve({ ...current, final: "0.00" }), { amount: "0.00", currencyCode: "MXN", previousAmount: "70.5000" });
+  assert.deepEqual(resolve({ ...current, currencyCode: "?" }), { amount: "62.2500", currencyCode: null, previousAmount: null });
+  assert.deepEqual(resolve({ ...current, final: "unavailable" }), { amount: "", currencyCode: null, previousAmount: null });
+  assert.deepEqual(resolve(null), { amount: "14.30", currencyCode: "USD", previousAmount: null });
+});
+
 test("other currencies retain the exact incumbent locale and ISO minor-unit behavior", () => {
   for (const locale of ["en-US", "es-CO", "de-DE"]) {
     for (const currencyCode of ["USD", "MXN", "JPY", "KWD", "EUR"]) {
