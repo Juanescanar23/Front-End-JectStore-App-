@@ -60,7 +60,7 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   const noop = () => null;
   const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
     "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
-    "@/components/common/skeleton/ProductSkeleton": { ProductDetailSkeleton: noop, RelatedProductSkeleton: noop },
+    "@/components/common/skeleton/ProductSkeleton": { ProductGallerySkeleton: "ProductGallerySkeleton", ProductInfoSkeleton: "ProductInfoSkeleton", RelatedProductSkeleton: noop },
     "@/utils/constants": { getProductImageUrl: () => null },
     "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
     "@/graphql": {
@@ -84,7 +84,11 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
     if (element?.props) return findProductProps(element.props.children);
   }
 
-  const hidden = findProductProps(await renderProduct({ fullPath: "cafe" }));
+  const firstRender = await renderProduct({ fullPath: "cafe" });
+  const fallbacks = nodes(firstRender, require("react").Suspense)
+    .map(node => node.props.fallback?.type);
+  assert.deepEqual(fallbacks.slice(0, 2), ["ProductGallerySkeleton", "ProductInfoSkeleton"]);
+  const hidden = findProductProps(firstRender);
   assert.equal(hidden.showReviews, false);
   assert.equal(hidden.totalReview, 0);
   assert.deepEqual(hidden.reviews, []);
@@ -661,6 +665,20 @@ function nodes(tree, type) {
   if (!tree || typeof tree !== "object") return [];
   return [...(tree.type === type ? [tree] : []), ...nodes(tree.props?.children, type)];
 }
+
+test("product loading placeholders fit their own gallery and information columns", () => {
+  const { ProductGallerySkeleton, ProductInfoSkeleton } = loadSource("src/components/common/skeleton/ProductSkeleton.tsx", {
+    "@/utils/hooks/useScrollTo": { useScrollToTop: () => {} },
+  });
+  const gallery = ProductGallerySkeleton();
+  const information = ProductInfoSkeleton();
+  assert.equal(gallery.props.style.aspectRatio, "380/316");
+  assert.match(gallery.props.className, /(?:^| )w-full(?: |$)/);
+  assert.match(information.props.className, /(?:^| )min-w-0(?: |$)/);
+  const groups = nodes(information, "div").map(node => node.props.className || "");
+  assert.ok(groups.some(classes => classes.includes("flex-wrap")));
+  assert.ok(groups.some(classes => classes.includes("flex-col") && classes.includes("sm:flex-row")));
+});
 
 test("actual shared renderer preserves section order, explicit layout, visibility and editorial props", () => {
   const render = loadSource("src/components/home/RenderStorefrontDocument.tsx", componentMocks).default;
