@@ -18,7 +18,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const buttonClasses = clsx(
-    "relative flex w-full text-lg cursor-pointer font-outfit font-semibold items-center justify-center rounded-xl bg-blue-600 p-3 tracking-wide text-white",
+    "sf-branded-action relative flex w-full text-lg cursor-pointer font-outfit font-semibold items-center justify-center rounded-xl bg-blue-600 p-3 tracking-wide text-white",
     "hover:opacity-90",
     {
       "opacity-50 cursor-wait ": loading || disabled,
@@ -38,7 +38,7 @@ export function Button({
       <div className="mx-2 flex items-center justify-center gap-2">
         {loading ? (
           <>
-            <LoadingDots className="bg-white" />
+            <LoadingDots className="sf-branded-loading bg-white" />
             <span>Cargando</span>
           </>
         ) : (

@@ -16,7 +16,7 @@ export default async function NextStorefrontPreview() {
   // The loader requires an authorized Next document; no legacy/Visual fallback.
   return (
     <div id="next-storefront-preview" className="contents">
-      <StorefrontShell document={document}>
+      <StorefrontShell document={document} brandColor={experience.brand_color}>
         <RenderStorefrontDocument document={document} currency={experience.currency} />
       </StorefrontShell>
       <NextPreviewBridge sectionIds={document.sections.map((section) => section.id)} />

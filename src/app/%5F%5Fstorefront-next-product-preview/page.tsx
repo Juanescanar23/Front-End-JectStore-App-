@@ -9,7 +9,7 @@ export default async function PublishedProductPreview() {
   const published = await getNextPublishedPreview().catch(() => null);
   if (!published?.experience.document || !published.product) notFound();
   return (
-    <StorefrontShell document={published.experience.document}>
+    <StorefrontShell document={published.experience.document} brandColor={published.experience.brand_color}>
       {"draft" in published.product
         ? <StorefrontProductDetail fullPath="" previewProductId={published.product.id} draft={published.product.draft} />
         : <StorefrontProductDetail fullPath={published.product.slug} previewProductId={published.product.id} />}
