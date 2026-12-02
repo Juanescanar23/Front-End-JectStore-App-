@@ -149,7 +149,6 @@ test("the real server boundary passes the existing request locale, with the same
     const element = await product(props);
     assert.equal(element.props.localeCode, value || "es");
     assert.equal(element.props.product, props.product);
-    assert.equal(element.props.slug, props.slug);
     assert.equal(element.props.reviews, props.reviews);
     assert.equal(element.props.totalReview, props.totalReview);
     assert.equal(element.props.whatsappProductUrl, null);

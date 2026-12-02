@@ -35,7 +35,6 @@ export default async function ProductInfo({
     <ProductDescription
       product={product}
       productSwatchReview={productSwatchReview}
-      slug={slug}
       reviews={reviews}
       showReviews={showReviews}
       totalReview={totalReview}

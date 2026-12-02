@@ -25,7 +25,6 @@ import {
 
 export function ProductDescription({
   product,
-  slug,
   reviews,
   showReviews,
   totalReview,
@@ -35,7 +34,6 @@ export function ProductDescription({
   localeCode,
 }: {
   product: ProductData;
-  slug: string;
   reviews: ProductReviewNode[];
   showReviews: boolean;
   totalReview: number;
