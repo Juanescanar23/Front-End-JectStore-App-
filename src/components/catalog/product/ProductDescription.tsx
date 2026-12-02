@@ -184,6 +184,7 @@ export function ProductDescription({
           />
 
           <div
+            data-product-actions
             className={
               variantInfo?.variantAttributes?.length
                 ? "border-t border-neutral-200 pt-5"
