@@ -121,6 +121,11 @@ export async function proxy(request: NextRequest) {
       // The receipt for orders handed off by Next is always rendered here.
       const useNative = experience.engine === "visual" && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/");
       if (useNative) {
+        // Native published previews keep the authenticated panel's fetch
+        // marker after removing all incoming internal headers.
+        if (request.nextUrl.searchParams.get("_panelVisualPreview") === "published" && fromPanel(request)) {
+          forwarded.set("x-jectstore-panel-preview", "1");
+        }
         // The dedicated native ingress is loopback-only and restores this scoped Host.
         forwarded.set("x-jectstore-native-host", authority);
         // Laravel's published-theme resolver validates this exact request release.

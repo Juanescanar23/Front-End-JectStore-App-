@@ -525,6 +525,31 @@ test("[HTTP] public proxy serves a closed shop without changing the buyer's expe
   assert.match(await generic.text(), /No pudimos cargar esta versión de la tienda/);
 });
 
+test("[HTTP] the native storefront keeps the panel marker only on an authenticated fetch-shaped preview request", async (t) => {
+  const origin = await startHttpFixture(t, (req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" }).end(
+      JSON.stringify(experience({ engine: "visual", base_key: "visual-debut", document: null })),
+    );
+  });
+  env(t, {
+    STOREFRONT_RUNTIME_SIGNING_KEY: KEY,
+    STOREFRONT_BACKEND_ORIGIN: origin,
+    STOREFRONT_NATIVE_ORIGIN: origin,
+    STOREFRONT_EXPERIENCES_ENABLED: "true",
+    STOREFRONT_EXPERIENCE_HOST_POLICY: "backend-registered",
+  });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", { "@/lib/storefront-experience/runtime": runtime });
+  const incoming = { host: HOST, "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin" };
+  const query = "?_panelVisualPreview=published&_previewMode=visual-debut";
+  for (const [target, dest, expected] of [[query, "empty", "1"], [query, "iframe", null], ["", "empty", null]]) {
+    const request = new NextRequest(`http://${HOST}/${target}`, { headers: { ...incoming, "sec-fetch-dest": dest } });
+    const response = await proxy(request);
+    assert.ok(response.headers.has("x-middleware-rewrite"));
+    assert.equal(response.headers.get("x-middleware-request-x-jectstore-panel-preview"), expected);
+  }
+});
+
 test("[HTTP] the two published phone previews use the fixed backend and only permit their own panel to frame them", async (t) => {
   const signature = "1".repeat(64);
   const query = `tenant=a&host=${HOST}&actor=1&session=${"2".repeat(64)}&revision=11&expires=${NOW + 60}`;
