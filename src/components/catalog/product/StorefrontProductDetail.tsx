@@ -124,11 +124,13 @@ async function getSingleProduct(urlKey: string) {
 export default async function StorefrontProductDetail({
   fullPath,
   previewProductId,
+  draft,
 }: {
   fullPath: string;
   previewProductId?: number;
+  draft?: ProductNode;
 }) {
-  const product = await getSingleProduct(fullPath);
+  const product = draft ?? await getSingleProduct(fullPath);
 
   if (!product || (previewProductId !== undefined && Number(extractNumericId(product.id)) !== previewProductId)) return notFound();
 
@@ -200,14 +202,15 @@ export default async function StorefrontProductDetail({
               slug={fullPath}
               reviews={reviews}
               totalReview={reviews.length}
+              draftPreview={draft !== undefined}
             />
           </Suspense>
         </div>
       </div>
 
-      <Suspense fallback={<RelatedProductSkeleton />}>
+      {!draft && <Suspense fallback={<RelatedProductSkeleton />}>
         <RelatedProductsSection fullPath={fullPath} />
-      </Suspense>
+      </Suspense>}
     </>
   );
 }

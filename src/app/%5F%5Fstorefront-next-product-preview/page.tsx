@@ -10,7 +10,9 @@ export default async function PublishedProductPreview() {
   if (!published?.experience.document || !published.product) notFound();
   return (
     <StorefrontShell document={published.experience.document}>
-      <StorefrontProductDetail fullPath={published.product.slug} previewProductId={published.product.id} />
+      {"draft" in published.product
+        ? <StorefrontProductDetail fullPath="" previewProductId={published.product.id} draft={published.product.draft} />
+        : <StorefrontProductDetail fullPath={published.product.slug} previewProductId={published.product.id} />}
     </StorefrontShell>
   );
 }

@@ -32,6 +32,7 @@ export function ProductDescription({
   allowsCheckout,
   whatsappProductUrl,
   localeCode,
+  draftPreview = false,
 }: {
   product: ProductData;
   reviews: ProductReviewNode[];
@@ -41,6 +42,7 @@ export function ProductDescription({
   allowsCheckout: boolean;
   whatsappProductUrl: string | null;
   localeCode: string | null;
+  draftPreview?: boolean;
 }) {
   const configurableProductIndexData =
     safeParse<Record<string, Record<string, number>>>(
@@ -140,7 +142,7 @@ export function ProductDescription({
           )}
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-3">
+        {!draftPreview && <div className="mt-2 flex flex-wrap items-center gap-3">
           <span
             className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] ${
               purchaseState.isSaleable
@@ -159,10 +161,10 @@ export function ProductDescription({
                   : "Disponible para pedir por WhatsApp."
                 : "Este producto no está disponible en este momento."}
           </p>
-        </div>
+        </div>}
       </div>
 
-      <div className="rounded-[32px] border border-neutral-200 bg-white p-5 shadow-[0_1px_0_rgba(0,0,0,0.04)] md:p-6 lg:p-7">
+      {!draftPreview && <div className="rounded-[32px] border border-neutral-200 bg-white p-5 shadow-[0_1px_0_rgba(0,0,0,0.04)] md:p-6 lg:p-7">
         <div className="space-y-5">
           <VariantSelector
             variants={variantInfo?.variantAttributes}
@@ -198,7 +200,7 @@ export function ProductDescription({
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
       {product?.shortDescription ? (
         <Prose
