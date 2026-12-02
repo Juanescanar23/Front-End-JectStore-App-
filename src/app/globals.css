@@ -258,3 +258,33 @@ body {
 
 
 }
+
+[data-storefront-brand="on"] .storefront-brand-nav {
+  border-bottom: 1px solid var(--sf-brand);
+}
+
+[data-storefront-brand="on"] .storefront-brand-intro {
+  background-color: var(--sf-brand);
+}
+
+[data-storefront-brand="on"] .storefront-brand-intro > :is(h1, p) {
+  color: var(--sf-brand-content);
+}
+
+[data-storefront-brand="on"] .storefront-brand-intro-primary {
+  color: var(--sf-brand);
+  background-color: var(--sf-brand-content);
+}
+
+[data-storefront-brand="on"] .storefront-brand-intro-secondary {
+  color: var(--sf-brand-content);
+  border-color: currentColor;
+}
+
+[data-storefront-brand="on"] :is(.storefront-brand-intro-primary, .storefront-brand-intro-secondary):hover {
+  text-decoration: underline;
+}
+
+[data-storefront-brand="on"] .storefront-brand-intro-secondary:hover {
+  background-color: transparent;
+}

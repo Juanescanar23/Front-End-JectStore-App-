@@ -65,7 +65,7 @@ export default async function Navbar({
   return (
     <>
       <header className="sticky top-0 z-10" data-storefront-section-id={editorial ? "region-header" : undefined}>
-        <nav className="relative flex flex-col items-center justify-between gap-4 bg-neutral-50 p-4 dark:bg-neutral-900 md:flex-row lg:px-6 lg:py-4">
+        <nav className="storefront-brand-nav relative flex flex-col items-center justify-between gap-4 bg-neutral-50 p-4 dark:bg-neutral-900 md:flex-row lg:px-6 lg:py-4">
           <div className="flex w-full items-center justify-between gap-0 sm:gap-4">
             <div className="flex min-w-0 max-w-fit items-center gap-2 lg:max-w-[50%] xl:gap-6">
               <Suspense fallback={null}>
