@@ -10,7 +10,7 @@ export default async function PublishedStorefrontPreview() {
   const document = published?.experience.document;
   if (!published || !document || published.product) notFound();
   return (
-    <StorefrontShell document={document}>
+    <StorefrontShell document={document} brandColor={published.experience.brand_color}>
       <RenderStorefrontDocument document={document} currency={published.experience.currency} />
     </StorefrontShell>
   );

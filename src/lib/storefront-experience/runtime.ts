@@ -4,6 +4,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { ProductNode } from "@/components/catalog/type";
 import { parseNextStorefrontDocument, type NextStorefrontDocument } from "./document";
+import { readBrandColor } from "./brand";
 
 export const EXPERIENCE_COOKIE = "jectstore_experience";
 export const EXPERIENCE_REQUEST_HEADER = "x-jectstore-request-selection";
@@ -41,6 +42,7 @@ export type StorefrontExperience = {
   locale: string;
   currency: string;
   money_locale?: string;
+  brand_color?: string;
   version: number;
   published_revision_id: number | null;
   document: NextStorefrontDocument | null;
@@ -262,7 +264,10 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
     try { document = parseNextStorefrontDocument(data.document); }
     catch { throw new StorefrontExperienceError("document-contract"); }
   }
-  return { ...data, channel, document } as StorefrontExperience;
+  const { brand_color, brand_color_configured, ...experience } = data;
+  const brandColor = data.engine === "next" && document && brand_color_configured === true
+    ? readBrandColor(brand_color) : null;
+  return { ...experience, channel, document, ...(brandColor ? { brand_color: brandColor } : {}) } as StorefrontExperience;
 }
 
 /** Configuration chooses the network destination. Request hosts only scope tenancy. */

@@ -12,7 +12,7 @@ export default async function RootLayout({
   const experience = await getStorefrontExperience();
   const branding = await getStorefrontSeoPayload();
   return (
-    <StorefrontShell document={experience?.document}>
+    <StorefrontShell document={experience?.document} brandColor={experience?.brand_color}>
       <StorefrontErrorNameProvider name={branding?.siteName ?? null}>
         {children}
       </StorefrontErrorNameProvider>

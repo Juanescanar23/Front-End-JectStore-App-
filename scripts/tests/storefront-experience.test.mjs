@@ -573,7 +573,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
       description_html: "", price: { amount: "42.50", currency: "MXN" }, media: [{ src: "/storage/product/12/coffee.webp" }],
     };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience({
-      preview: true, product: isDraft ? { id: productId, draft } : isProduct ? { id: productId, slug: "cafe-fixture" } : null,
+      preview: true, brand_color: "#126ABC", brand_color_configured: true, product: isDraft ? { id: productId, draft } : isProduct ? { id: productId, slug: "cafe-fixture" } : null,
     })));
   });
   env(t, {
@@ -602,6 +602,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
     assert.equal(response.headers.get(`x-middleware-request-${runtime.PUBLISHED_PREVIEW_SCOPE_HEADER}`), scope);
     const result = await runtime.fetchPublishedPreview(HOST, scope, signed, sessionCookie);
     assert.equal(result.experience.document.template, "next-current");
+    assert.equal(result.experience.brand_color, "#126ABC");
     assert.deepEqual(result.product, scope === "home" ? null : { id: 12, slug: "cafe-fixture" });
     assert.deepEqual(observed, { host: HOST, path: `/api/storefront/next-published-preview/${scope}?${signed}`, cookie: sessionCookie });
   }
@@ -712,6 +713,71 @@ test("intro cannot become empty, executable markup, foreign navigation or arbitr
   for (const heading of ["\u00a0", "\ufeff", "\u0085"]) {
     doc.sections[0].settings.heading = heading;
     assert.throws(() => documentApi.parseNextStorefrontDocument(doc));
+  }
+});
+
+test("Clásica loads only an explicitly configured six-digit color from a real Next document", () => {
+  const parsed = (data, preview = false) => runtime.parseStorefrontExperience(experience(data), preview);
+  assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: false }).brand_color, undefined);
+  assert.equal(parsed({ brand_color: "#C6F432" }).brand_color, undefined);
+  assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: true }).brand_color, "#C6F432");
+  assert.equal(parsed({ brand_color: "#8c2f39", brand_color_configured: true, preview: true, published_revision_id: null }, true).brand_color, "#8C2F39");
+  for (const brand_color of ["#fff", "#123456\n", "red", "#123456;--fake:red", "url(/private)", "", null, 123456]) {
+    assert.equal(parsed({ brand_color, brand_color_configured: true }).brand_color, undefined);
+  }
+  assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: "true" }).brand_color, undefined);
+  assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: true, document: null, published_revision_id: null, version: 0 }).brand_color, undefined);
+  assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: true, document: null, engine: "visual", base_key: "visual-debut" }).brand_color, undefined);
+});
+
+test("the same storefront shell applies a readable action color in the public page and signed previews", async () => {
+  const shellMocks = {
+    "./footer": { default: "footer", __esModule: true },
+    "./navbar": { default: "nav", __esModule: true },
+    "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
+    "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
+  };
+  const shell = loadSource("src/components/layout/StorefrontShell.tsx", shellMocks).default;
+  const document = nextDocument();
+  const unbranded = await shell({ document });
+  assert.equal(unbranded.props["data-sf-brand"], undefined);
+  assert.equal(unbranded.props.style, undefined);
+  assert.equal((await shell({ document, brandColor: "#AAAAAA;}body{color:red" })).props.style, undefined);
+  const lime = await shell({ document, brandColor: "#C6F432" });
+  assert.equal(lime.props["data-sf-brand"], "");
+  assert.equal(lime.props.style["--sf-action"], "#C6F432");
+  assert.equal(lime.props.style["--sf-action-content"], "#000000");
+  assert.match(lime.props.style["--sf-action-hover"], /#FFFFFF/);
+  const wine = await shell({ document, brandColor: "#8C2F39" });
+  assert.equal(wine.props.style["--sf-action-content"], "#FFFFFF");
+  assert.match(wine.props.style["--sf-action-active"], /#000000/);
+
+  const previewRoutes = [
+    ["src/app/(public)/layout.tsx", null, "#1F5F4A"],
+    ["src/app/%5F%5Fstorefront-next-preview/page.tsx", null, "#8C2F39"],
+    ["src/app/%5F%5Fstorefront-next-published-preview/page.tsx", null, "#C6F432"],
+    ["src/app/%5F%5Fstorefront-next-product-preview/page.tsx", { id: 12, slug: "fixture" }, "#7A4B2A"],
+  ];
+  for (const [path, product, brand_color] of previewRoutes) {
+    const initialExperience = runtime.parseStorefrontExperience(experience({ brand_color, brand_color_configured: true }));
+    const mocks = {
+      "@/lib/storefront-experience/server": {
+        getStorefrontExperience: async () => initialExperience,
+        getNextPreviewExperience: async () => initialExperience,
+        getNextPublishedPreview: async () => ({ experience: initialExperience, product }),
+      },
+      "@/components/layout/StorefrontShell": { default: "StorefrontShell", __esModule: true },
+      "@/components/home/RenderStorefrontDocument": { default: "RenderStorefrontDocument", __esModule: true },
+      "@/components/home/NextPreviewBridge": { default: "NextPreviewBridge", __esModule: true },
+      "@/components/catalog/product/StorefrontProductDetail": { default: "StorefrontProductDetail", __esModule: true },
+      "@/utils/server/storefront-seo": { getStorefrontSeoPayload: async () => null },
+      "./error-context": { StorefrontErrorNameProvider: "StorefrontErrorNameProvider" },
+      "next/navigation": { notFound: () => assert.fail("fixture should render") },
+    };
+    const view = await loadSource(path, mocks).default({ children: null });
+    const props = nodes(view, "StorefrontShell")[0].props;
+    assert.equal(props.brandColor, brand_color, path);
+    assert.equal(props.document, initialExperience.document, path);
   }
 });
 
