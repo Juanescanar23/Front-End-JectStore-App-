@@ -1,5 +1,4 @@
 "use server";
-import { redirect } from "next/navigation";
 import {
   createUserToLogin,
   logoutUser,
@@ -21,12 +20,6 @@ export type RegisterFormState = {
     agreement?: string[];
   };
 };
-
-export async function redirectToCheckout(formData: FormData) {
-  const url = formData.get("url") as string;
-  redirect(url);
-}
-
 
 export async function createUser(formData: RegisterInputs) {
   try {

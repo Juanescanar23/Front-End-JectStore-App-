@@ -22,8 +22,6 @@ import { NOT_IMAGE } from "@utils/constants";
 import { resolveCartItemImage } from "@utils/cart/normalize";
 import { isObject } from "@utils/type-guards";
 import LoadingDots from "@components/common/icons/LoadingDots";
-import { useFormStatus } from "react-dom";
-import { redirectToCheckout } from "@/utils/actions";
 import { EMAIL, getLocalStorage } from "@/store/local-storage";
 import Link from "@/components/common/StorefrontLink";
 import { createUrl, isCheckout, useAddressesFromApi } from "@utils/helper";
@@ -52,6 +50,14 @@ export default function CartModal({
     ? cartDetail?.cart?.items?.edges
     : [];
   const cartObj: any = cartDetail?.cart ?? {};
+  const checkoutUrl = isCheckout(
+    cart,
+    cartObj?.isGuest,
+    cartObj?.customerEmail ?? getLocalStorage(EMAIL),
+    isObject(billingAddress),
+    cartObj?.selectedShippingRate != null,
+    cartObj?.paymentMethod != null
+  );
   const isDesktop = useMediaQuery("(min-width: 1024px)");
 
   const handleOpen = () => {
@@ -230,17 +236,7 @@ export default function CartModal({
                         </div>
 
                         <div className="space-y-3">
-                          <form action={redirectToCheckout}>
-                            <CheckoutButton
-                              cartDetails={cartObj?.items?.edges ?? []}
-                              isGuest={cartObj?.isGuest}
-                              isEmail={cartObj?.customerEmail ?? getLocalStorage(EMAIL)}
-                              isSelectShipping={(cartObj?.selectedShippingRate != null)}
-                              isSeclectAddress={isObject(billingAddress)}
-                              isSelectPayment={(cartObj?.paymentMethod != null)}
-                              loadingAddress={loadingAddress}
-                            />
-                          </form>
+                          <CheckoutLink href={checkoutUrl} loadingAddress={loadingAddress} />
 
                           <Link
                             href="/cart"
@@ -406,17 +402,7 @@ export default function CartModal({
                         </div>
 
                         <div className="space-y-3">
-                          <form action={redirectToCheckout}>
-                            <CheckoutButton
-                              cartDetails={cartObj?.items?.edges ?? []}
-                              isGuest={cartObj?.isGuest}
-                              isEmail={cartObj?.customerEmail ?? getLocalStorage(EMAIL)}
-                              isSelectShipping={(cartObj?.selectedShippingRate != null)}
-                              isSeclectAddress={isObject(billingAddress)}
-                              isSelectPayment={(cartObj?.paymentMethod != null)}
-                              loadingAddress={loadingAddress}
-                            />
-                          </form>
+                          <CheckoutLink href={checkoutUrl} loadingAddress={loadingAddress} />
 
                           <Link
                             href="/cart"
@@ -444,57 +430,21 @@ export default function CartModal({
 
 
 
-function CheckoutButton(
-  {
-    cartDetails,
-    isGuest,
-    isEmail,
-    isSeclectAddress,
-    isSelectShipping,
-    isSelectPayment,
-    loadingAddress,
-  }: {
-    cartDetails: Array<any>;
-    isGuest: boolean;
-    isEmail: string;
-    isSeclectAddress: boolean;
-    isSelectShipping: boolean;
-    isSelectPayment: boolean;
-    loadingAddress: boolean;
-  }
-) {
-  const { pending } = useFormStatus();
-  const waiting = pending || loadingAddress;
-  const email = isEmail;
+function CheckoutLink({ href, loadingAddress }: { href: string; loadingAddress: boolean }) {
+  const buttonClass = "block w-full rounded-full bg-blue-600 p-3 text-center text-sm font-medium text-white opacity-90 hover:opacity-100";
 
-  return (
-    <>
-      <input
-        name="url"
-        type="hidden"
-        value={isCheckout(
-          cartDetails,
-          isGuest,
-          email,
-          isSeclectAddress,
-          isSelectShipping,
-          isSelectPayment
-        )}
-      />
-      <button
-        className={clsx(
-          "block w-full rounded-full bg-blue-600 p-3 text-center text-sm font-medium text-white opacity-90 hover:opacity-100",
-          waiting ? "cursor-wait" : "cursor-pointer"
-        )}
-        disabled={waiting}
-        aria-busy={waiting}
-        type="submit"
-      >
-        {
-          waiting ? <LoadingDots className="bg-white" /> :
-            "Continuar con el pago"
-        }
+  if (loadingAddress) {
+    return (
+      <button className={`${buttonClass} cursor-wait`} type="button" disabled aria-busy="true">
+        <LoadingDots className="bg-white" />
       </button>
-    </>
+    );
+  }
+
+  // Resolve checkout with a new storefront document request.
+  return (
+    <a href={href} className={`${buttonClass} cursor-pointer`}>
+      Continuar con el pago
+    </a>
   );
 }

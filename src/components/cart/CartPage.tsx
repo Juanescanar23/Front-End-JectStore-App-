@@ -1,19 +1,15 @@
 "use client";
 
-import clsx from "clsx";
 import Link from "next/link";
 import { ArrowLeftIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
-import { useFormStatus } from "react-dom";
 
 import { useAppSelector } from "@/store/hooks";
-import { redirectToCheckout } from "@/utils/actions";
 import { resolveCartItemImage } from "@/utils/cart/normalize";
 import { DEFAULT_OPTION, NOT_IMAGE } from "@/utils/constants";
 import { createUrl, isCheckout, useAddressesFromApi } from "@/utils/helper";
 import { useCartDetail } from "@/utils/hooks/useCartDetail";
 import { EMAIL, getLocalStorage } from "@/store/local-storage";
 import { isObject } from "@/utils/type-guards";
-import LoadingDots from "@/components/common/icons/LoadingDots";
 import { DeleteItemButton } from "@/components/common/icons/cart/DeleteItemButton";
 import { EditItemQuantityButton } from "@/components/common/icons/cart/EditItemQuantityButton";
 import { Price } from "@/components/theme/ui/Price";
@@ -22,23 +18,6 @@ import { GridTileImage } from "@/components/theme/ui/grid/Tile";
 type MerchandiseSearchParams = {
   [key: string]: string;
 };
-
-function ProceedToCheckoutButton() {
-  const { pending } = useFormStatus();
-
-  return (
-    <button
-      className={clsx(
-        "block w-full rounded-full bg-white px-4 py-3 text-center text-sm font-semibold text-neutral-950 transition hover:bg-neutral-100",
-        pending ? "cursor-wait" : "cursor-pointer"
-      )}
-      disabled={pending}
-      type="submit"
-    >
-      {pending ? <LoadingDots className="bg-neutral-950" /> : "Continuar al checkout"}
-    </button>
-  );
-}
 
 export default function CartPage() {
   const { isLoading } = useCartDetail();
@@ -266,10 +245,13 @@ export default function CartPage() {
               />
             </div>
 
-            <form action={redirectToCheckout} className="mt-8">
-              <input name="url" type="hidden" value={checkoutUrl} />
-              <ProceedToCheckoutButton />
-            </form>
+            {/* Resolve checkout with a new storefront document request. */}
+            <a
+              href={checkoutUrl}
+              className="mt-8 block w-full cursor-pointer rounded-full bg-white px-4 py-3 text-center text-sm font-semibold text-neutral-950 transition hover:bg-neutral-100"
+            >
+              Continuar al checkout
+            </a>
 
             <p className="mt-4 text-xs leading-5 text-white/60">
               Tu progreso se mantiene cuando pases al checkout, así que puedes

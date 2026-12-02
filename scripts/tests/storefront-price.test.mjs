@@ -173,17 +173,18 @@ test("missing/unavailable currency metadata keeps the storefront wrapper usable 
 
 const cart = { id: 12, itemsQty: 1, isGuest: true, subtotal: "3499000.00", taxAmount: "190000", shippingAmount: "10000", grandTotal: "3699000.00", selectedShippingRate: "free_free", paymentMethod: "moneytransfer", items: { edges: [{ node: { id: 7, productId: 9, name: "Producto sintético", sku: "LOCAL-CURRENCY", price: "3499000.00", quantity: 1, productUrlKey: "local", baseImage: "/image/placeholder.webp", canChangeQty: true } }] } };
 
-function commerceLoader({ desktop = true, order, locale = "en-US" } = {}) {
+function commerceLoader({ desktop = true, order, locale = "en-US", cartSnapshot = cart, loadingAddress = false } = {}) {
   const icon = () => React.createElement("svg");
   const hooks = { useCartDetail: () => ({ isLoading: false }) };
-  const helper = { createUrl: (value) => value, isCheckout: () => "/checkout", useAddressesFromApi: () => ({ billingAddress: null }), safeParse: () => null };
+  const { isCheckout } = sourceLoader({ mocks: { "./constants": {}, "@utils/useAddress": {} } })("src/utils/helper.ts");
+  const helper = { createUrl: (value) => value, isCheckout, useAddressesFromApi: () => ({ billingAddress: null, isLoading: loadingAddress }), safeParse: () => null };
+  const clientLink = interop(({ children, href, ...props }) => React.createElement("a", { href, "data-client-link": "", ...props }, children));
   const image = interop(({ alt }) => React.createElement("img", { alt, src: "/image/placeholder.webp" }));
   return sourceLoader({ locale, mocks: {
     react: order ? { ...React, useState: (value) => [value === true ? false : Array.isArray(value) ? [order] : value, () => {}], useEffect() {} } : React,
-    "@/store/hooks": { useAppSelector: () => ({ cart }) },
+    "@/store/hooks": { useAppSelector: () => ({ cart: cartSnapshot }) },
     "@/utils/hooks/useCartDetail": hooks, "@utils/hooks/useCartDetail": hooks,
     "@/utils/helper": helper, "@utils/helper": helper,
-    "@/utils/actions": { redirectToCheckout: "/synthetic-checkout" },
     "@/utils/cart/normalize": { resolveCartItemImage: () => "/image/placeholder.webp" }, "@utils/cart/normalize": { resolveCartItemImage: () => "/image/placeholder.webp" },
     "@/store/local-storage": { EMAIL: "email", getLocalStorage: () => null },
     "@/utils/constants": { DEFAULT_OPTION: "Default", NOT_IMAGE: "/image/placeholder.webp", getProductImageUrl: () => "/image/placeholder.webp" },
@@ -198,8 +199,7 @@ function commerceLoader({ desktop = true, order, locale = "en-US" } = {}) {
     "@heroui/drawer": { Drawer: passthrough, DrawerBody: passthrough, DrawerContent: passthrough, DrawerFooter: passthrough, DrawerHeader: passthrough },
     "@heroui/accordion": { Accordion: passthrough, AccordionItem: ({ title, subtitle, children }) => React.createElement("section", null, title, subtitle, children) },
     "@heroicons/react/24/outline": { ArrowLeftIcon: icon, ShoppingCartIcon: icon, ChevronLeftIcon: icon, ChevronRightIcon: icon },
-    "next/link": interop(({ children, href, ...props }) => React.createElement("a", { href, ...props }, children)),
-    "@/components/common/StorefrontLink": interop(({ children, href, ...props }) => React.createElement("a", { href, ...props }, children)),
+    "next/link": clientLink, "@/components/common/StorefrontLink": clientLink,
     "next/image": image,
     "@/components/common/NextImage": { NextImage: image.default },
     "@/components/theme/ui/grid/Tile": { GridTileImage: image.default }, "@components/theme/ui/grid/Tile": { GridTileImage: image.default },
@@ -234,6 +234,39 @@ for (const [file, props] of [
     }
   });
 }
+
+test("cart page and both drawers use a document link to the eligible checkout step", () => {
+  const restricted = { ...cart, items: { edges: [{ ...cart.items.edges[0], product: { guestCheckout: false } }] } };
+  const scenarios = [
+    [{ ...cart, paymentMethod: null, selectedShippingRate: null }, "/checkout"],
+    [{ ...cart, paymentMethod: null, selectedShippingRate: null, customerEmail: "qa@example.test" }, "/checkout?step=address"],
+    [{ ...cart, paymentMethod: null }, "/checkout?step=payment"],
+    [cart, "/checkout?step=review"],
+    [restricted, "/customer/login"],
+  ];
+  for (const [cartSnapshot, expected] of scenarios) {
+    for (const [component, desktop, label] of [
+      ["CartPage", true, "Continuar al checkout"],
+      ["CartModal", true, "Continuar con el pago"],
+      ["CartModal", false, "Continuar con el pago"],
+    ]) {
+      const Cart = commerceLoader({ desktop, cartSnapshot })(`src/components/cart/${component}.tsx`).default;
+      const html = renderToStaticMarkup(React.createElement(Cart));
+      const anchor = html.match(new RegExp(`<a\\b([^>]*)>${label}</a>`));
+      assert.ok(anchor, `${component} offers a native checkout link`);
+      assert.ok(anchor[1].includes(`href="${expected}"`));
+      assert.doesNotMatch(anchor[1], /data-client-link/);
+      assert.doesNotMatch(html, /name="url"/);
+    }
+  }
+
+  for (const desktop of [true, false]) {
+    const Cart = commerceLoader({ desktop, loadingAddress: true })("src/components/cart/CartModal.tsx").default;
+    const html = renderToStaticMarkup(React.createElement(Cart));
+    assert.match(html, /<button\b[^>]*cursor-wait[^>]*disabled=""[^>]*aria-busy="true"/);
+    assert.doesNotMatch(html, /Continuar con el pago/);
+  }
+});
 
 test("catalog cards inherit the tenant only when product currency is absent, and preserve explicit foreign prices", () => {
   const load = commerceLoader();
