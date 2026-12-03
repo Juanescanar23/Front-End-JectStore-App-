@@ -60,7 +60,13 @@ export function installNextPreviewBridge(target: Window, sectionIds: string[]): 
   const position = () => {
     if (selected && inspection) { pendingSelection ??= 'position'; schedule(); }
   };
-  const ready = () => notify({ type: "jectstore:storefront-preview-ready" });
+  let announced = false;
+  const ready = async () => {
+    if (document.fonts) await document.fonts.ready;
+    if (disposed || announced) return;
+    announced = true;
+    notify({ type: "jectstore:storefront-preview-ready" });
+  };
   const localCreativeControl = (element: Element | null): boolean => {
     const button = element?.closest?.('button[type="button"]') as HTMLButtonElement | null;
     if (!button || button.tagName !== 'BUTTON' || button.namespaceURI !== 'http://www.w3.org/1999/xhtml'
@@ -114,7 +120,7 @@ export function installNextPreviewBridge(target: Window, sectionIds: string[]): 
   target.addEventListener('scroll', position, { passive: true });
   target.addEventListener('resize', position);
   target.addEventListener("load", ready, { once: true });
-  ready();
+  void ready();
   return () => {
     disposed = true;
     if (frame !== null) target.cancelAnimationFrame(frame);

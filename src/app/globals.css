@@ -193,6 +193,11 @@ body {
 
 @layer components {
   /* Inspection feedback belongs only to the authorized editor preview. */
+  #next-storefront-preview [data-storefront-pinned] {
+    position: relative;
+    inset: auto;
+  }
+
   #next-storefront-preview [data-storefront-section-id] {
     cursor: pointer;
   }

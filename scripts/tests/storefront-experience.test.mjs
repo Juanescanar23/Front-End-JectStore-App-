@@ -972,6 +972,34 @@ test("preview bridge is nonce/source-scoped, blocks mutations only inside the if
   target.parent = target; installNextPreviewBridge(target, ["products-1"]); assert.equal(listeners.size, 0);
 });
 
+test("the preview waits for document fonts before announcing readiness", async () => {
+  const { installNextPreviewBridge } = loadSource("src/lib/storefront-experience/preview-bridge.ts");
+  let fontReady;
+  const notifications = [];
+  const listeners = new Map();
+  const target = {
+    location: { href: "https://store.example.test/__storefront-next-preview?_editor_preview=nonce", search: "?_editor_preview=nonce" },
+    parent: { postMessage: (...args) => notifications.push(args) },
+    document: {
+      fonts: { ready: new Promise(resolve => { fontReady = resolve; }) },
+      getElementById: () => ({}),
+      addEventListener() {}, removeEventListener() {},
+    },
+    addEventListener: (event, callback) => listeners.set(event, callback),
+    removeEventListener: event => listeners.delete(event),
+  };
+
+  const dispose = installNextPreviewBridge(target, []);
+  const loaded = listeners.get("load")();
+  assert.deepEqual(notifications, []);
+  fontReady();
+  await loaded;
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0][0].type, "jectstore:storefront-preview-ready");
+  assert.equal(notifications[0][0].previewToken, "nonce");
+  dispose();
+});
+
 test("native preview inspection accepts only its exact parent and nonce and never interprets HTML effects", () => {
   const { installNextPreviewBridge } = loadSource("src/lib/storefront-experience/preview-bridge.ts");
   const events = new Map(); const notifications = []; const rect = { left: 10, top: 20, right: 200, bottom: 100, width: 190, height: 80 };
