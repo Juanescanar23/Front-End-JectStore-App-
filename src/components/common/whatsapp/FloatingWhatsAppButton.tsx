@@ -80,6 +80,7 @@ const FloatingWhatsAppButton: FC<Props> = ({ href }) => {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Contactar por WhatsApp"
+      data-storefront-pinned=""
       className={`fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 z-50 inline-flex items-center gap-2 rounded-full border border-neutral-900 bg-neutral-900 px-4 py-3 text-xs font-semibold text-white shadow-[0_14px_28px_rgba(0,0,0,0.18)] transition hover:opacity-90 dark:border-white dark:bg-white dark:text-black lg:bottom-6 md:right-6 md:text-sm${coveredPath && coveredPath === pathname ? " invisible" : ""}`}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">

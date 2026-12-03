@@ -75,9 +75,10 @@ async function renderNavbar({ baseline = false, data = categories, allowsCheckou
   return { tree: plain(await fixtureModule.exports.default({ allowsCheckout, editorial })), calls: plain(calls) };
 }
 
-// Only layout classes and the new native tooltip may differ. Full link text,
-// aria-labels, destinations, branding, data requests and action props stay equal.
-const semantics = (value) => JSON.parse(JSON.stringify(value, (key, entry) => ["className", "title"].includes(key) ? undefined : entry));
+// Compare storefront semantics independently of layout, tooltips and the preview positioning hook.
+const semantics = (value) => JSON.parse(JSON.stringify(value, (key, entry) => (
+  ["className", "title", "data-storefront-pinned"].includes(key) ? undefined : entry
+)));
 
 test("navbar preserves long Unicode labels, branding, category limits, failure fallback and checkout permission", async () => {
   for (const data of [categories, [], null]) {
@@ -87,6 +88,8 @@ test("navbar preserves long Unicode labels, branding, category limits, failure f
         const before = await renderNavbar({ ...props, baseline: true });
         const after = await renderNavbar(props);
         assert.deepEqual(semantics(after), semantics(before));
+        const pinned = nodes(after.tree, (node) => Object.hasOwn(node.props ?? {}, "data-storefront-pinned"));
+        assert.deepEqual(pinned.map((node) => [node.type, node.props["data-storefront-pinned"]]), [["header", ""]]);
         assert.equal(nodes(after.tree, (node) => node.type === "Cart").length, allowsCheckout ? 1 : 0);
         assert.equal(nodes(after.tree, (node) => node.type === "UserAccount").length, 1);
         assert.equal(nodes(after.tree, (node) => node.type === "ThemeSwitcher").length, 1);
