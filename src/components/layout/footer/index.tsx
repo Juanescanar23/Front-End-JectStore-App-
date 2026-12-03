@@ -16,11 +16,13 @@ import type { NextFooterSettings, NextHeaderSettings } from "@/lib/storefront-ex
 export default async function Footer({ editorial, branding: editorialBranding }: { editorial?: NextFooterSettings; branding?: NextHeaderSettings } = {}) {
   const skeleton =
     "w-full h-6 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700";
-  const menu = editorial ? null : await getThemeCustomization();
+  const [menu, branding] = await Promise.all([
+    editorial ? null : getThemeCustomization(),
+    getStorefrontSeoPayload(),
+  ]);
   const services = menu?.services_content?.[0];
   const serviceTranslations = services?.translations || [];
-  const branding = await getStorefrontSeoPayload();
-  const logoSrc = editorialBranding?.logo_url || branding?.image;
+  const logoSrc = editorialBranding?.logo_url || branding?.logo;
   const logoAlt = editorialBranding?.brand_name || branding?.siteName || branding?.title || "JectStore";
 
   return (
@@ -50,7 +52,7 @@ export default async function Footer({ editorial, branding: editorialBranding }:
             <div className="flex gap-[14px]">
               <Link
                 href={"#"}
-                aria-label="Visitar la tienda JectStore en Facebook"
+                aria-label={`Visitar ${logoAlt} en Facebook`}
                 title="Facebook"
                 target="_blank"
                 className="cursor-pointer">
@@ -59,7 +61,7 @@ export default async function Footer({ editorial, branding: editorialBranding }:
               </Link>
               <Link
                 href={"#"}
-                aria-label="Visitar la tienda JectStore en Instagram"
+                aria-label={`Visitar ${logoAlt} en Instagram`}
                 title="Instagram"
                 target="_blank"
                 className="cursor-pointer">
@@ -68,7 +70,7 @@ export default async function Footer({ editorial, branding: editorialBranding }:
               </Link>
               <Link
                 href={"#"}
-                aria-label="Visitar la tienda JectStore en Twitter"
+                aria-label={`Visitar ${logoAlt} en Twitter`}
                 title="Twitter"
                 target="_blank"
                 className="cursor-pointer">
@@ -97,7 +99,7 @@ export default async function Footer({ editorial, branding: editorialBranding }:
         <div className="border-t border-neutral-200 py-6 text-sm dark:border-neutral-700">
           <div className="mx-auto flex w-full max-w-screen-2xl flex-col justify-center gap-1 px-4 md:flex-row">
             <p className="text-center">
-              {editorial?.copyright_text || "Hecho con ♥ en Latinoamérica - © 2026 Todos los derechos reservados - Impulsado por "}
+              {editorial?.copyright_text || `© ${new Date().getFullYear()} ${logoAlt}. Todos los derechos reservados. Impulsado por`}
               {" "}
               <Link
                 href="https://jectstore.com/"
