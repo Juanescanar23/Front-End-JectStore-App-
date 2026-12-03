@@ -83,7 +83,7 @@ const semantics = (value) => JSON.parse(JSON.stringify(value, (key, entry) => (
 test("navbar preserves long Unicode labels, branding, category limits, failure fallback and checkout permission", async () => {
   for (const data of [categories, [], null]) {
     for (const allowsCheckout of [true, false]) {
-      for (const branding of [null, { image: "/fixture-brand.svg", siteName: "Fixture merchant" }]) {
+      for (const branding of [null, { image: "/fixture-brand.svg", logo: "/fixture-brand.svg", siteName: "Fixture merchant" }]) {
         const props = { data, allowsCheckout, branding };
         const before = await renderNavbar({ ...props, baseline: true });
         const after = await renderNavbar(props);
@@ -106,6 +106,13 @@ test("navbar preserves long Unicode labels, branding, category limits, failure f
     assert.equal(link.props["aria-label"], `Ver productos de ${link.props.children}`);
     assert.equal(link.props.title, link.props.children);
   }
+});
+
+test("a favicon alone keeps the tenant name available as the visible logo fallback", async () => {
+  const { tree } = await renderNavbar({ branding: { image: "/fixture-favicon.svg", siteName: "Tienda de prueba" } });
+  const [logo] = nodes(tree, node => node.type === "LogoIcon");
+  assert.equal(logo.props.alt, "Tienda de prueba");
+  assert.equal(logo.props.src, undefined);
 });
 
 function checkLayout(tree, { editorial = false } = {}) {

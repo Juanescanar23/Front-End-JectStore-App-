@@ -8,6 +8,7 @@ export type StorefrontSeoPayload = {
   title?: string;
   description?: string;
   image?: string;
+  logo?: string;
   siteName?: string;
 };
 
@@ -42,10 +43,8 @@ export const getStorefrontSeoPayload = cache(async (): Promise<StorefrontSeoPayl
     const description =
       normalizeText(channel.homeSeo?.metaDescription) ||
       normalizeText(channel.description);
-    const image = toAbsoluteUrl(
-      normalizeText(channel.logoUrl) || normalizeText(channel.faviconUrl),
-      baseUrl,
-    );
+    const logo = toAbsoluteUrl(normalizeText(channel.logoUrl), baseUrl);
+    const image = logo || toAbsoluteUrl(normalizeText(channel.faviconUrl), baseUrl);
 
     if (!title && !description && !image && !siteName) {
       return null;
@@ -55,6 +54,7 @@ export const getStorefrontSeoPayload = cache(async (): Promise<StorefrontSeoPayl
       title,
       description,
       image,
+      logo,
       siteName,
     };
   } catch (error) {

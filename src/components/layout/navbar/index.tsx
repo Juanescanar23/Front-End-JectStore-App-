@@ -54,7 +54,7 @@ export default async function Navbar({
   }
 
   const branding = await brandingRequest;
-  const logoSrc = editorial?.logo_url || branding?.image;
+  const logoSrc = editorial?.logo_url || branding?.logo;
   const logoAlt = editorial?.brand_name || branding?.siteName || branding?.title || "JectStore";
 
   const menuData: Array<{ id: string; name: string; slug: string; href?: string }> = editorial?.menu_links.length ? editorial.menu_links.map((link, index) => ({ id: `editorial-${index}`, name: link.label, slug: "", href: link.url })) : [
