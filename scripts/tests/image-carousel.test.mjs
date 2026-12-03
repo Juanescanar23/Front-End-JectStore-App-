@@ -78,7 +78,7 @@ function harness({ values = images, editorial = true, reduced = false } = {}) {
     return tree;
   };
   const invoke = (node, name, event = {}) => { assert.equal(typeof node?.props[name], "function", `Missing actual handler ${name}`); node.props[name](event); flush(); };
-  const panel = () => nodes(tree, n => n.props?.style?.aspectRatio !== undefined)[0];
+  const panel = () => nodes(tree, n => n.props?.className?.includes("aspect-[1.97/1]"))[0];
   const slides = () => nodes(tree, n => n.props?.["aria-roledescription"] === "diapositiva");
   const dots = () => nodes(tree, n => n.type === "button" && /^Mostrar diapositiva/.test(n.props["aria-label"]));
   const pause = () => nodes(tree, n => n.type === "button" && !/^Mostrar diapositiva/.test(n.props["aria-label"]))[0];
@@ -102,7 +102,8 @@ test("three slides retain layout, titles and distinct editorial/legacy destinati
   const h = harness();
   assert.equal(h.slides().length, 3);
   assert.equal(h.active(), 0);
-  assert.equal(h.panel().props.style.aspectRatio, 1.97);
+  assert.equal(h.panel().props.style.aspectRatio, undefined);
+  assert.match(h.panel().props.className, /aspect-\[1.97\/1\]/);
   assert.deepEqual(nodes(h.tree, n => n.type === "a").map(n => n.props.href), ["/search/celulares", "/search/computadores", "/search/accesorios"]);
   for (let i = 0; i < 3; i++) {
     const slide = h.slides()[i], link = nodes(slide, n => n.type === "a")[0];

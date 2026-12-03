@@ -110,9 +110,9 @@ const ImageCarousel: FC<ImageCarouselProps> = ({ options, editorial = false }) =
     return (
         <section className="mt-7.5 w-full" aria-label="Imágenes destacadas" aria-roledescription="carrusel">
             <div
-                className="group relative w-full overflow-hidden rounded-xl md:rounded-2xl"
+                className="group relative w-full overflow-hidden rounded-xl md:rounded-2xl aspect-[1.97/1]"
                 style={{
-                    aspectRatio: imageRatios[activeSource] ?? 1.97,
+                    aspectRatio: imageRatios[activeSource],
                     touchAction: 'pan-y'
                 }}
                 onPointerEnter={event => { if (event.pointerType !== "touch") setHovered(true); }}
