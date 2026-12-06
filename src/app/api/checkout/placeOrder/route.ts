@@ -81,7 +81,7 @@ export async function POST(req: Request) {
       cache: "no-store",
       guestToken,
     });
-    return NextResponse.json({ data: res?.body?.data }, { status: 200 });
+    return NextResponse.json({ data: res?.body?.data }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const unavailable = storefrontUnavailableResponse(error);
     if (unavailable) return unavailable;

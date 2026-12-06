@@ -81,7 +81,8 @@ export default function CartItemAccordion({
                             className="h-full w-full object-cover"
                             width={64}
                             height={64}
-                            alt={item?.node?.baseImage || item?.product?.name}
+                            key={imageSrc}
+                            alt={item?.node?.name || ''}
                             src={imageSrc}
                             onError={(e) => (e.currentTarget.src = NOT_IMAGE)}
                           />

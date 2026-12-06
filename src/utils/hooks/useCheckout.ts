@@ -14,6 +14,7 @@ import { useRef } from "react";
 import { createCheckoutSubmissionGuard } from "@/utils/checkout-submit";
 import { updateCheckoutStep } from "@/utils/checkout-step";
 import { isWhatsAppOrderId, WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
+import { transferReceipt } from "@/utils/checkout-transfer";
 
 export interface InputDataTypes {
   input: {
@@ -259,6 +260,7 @@ export const useCheckout = () => {
       if (isObject(responseData)) {
         showToast("Pedido realizado correctamente.", "success");
         setCookie(ORDER_ID, responseData?.orderId as string);
+        transferReceipt.save(responseData.orderId, responseData.transferInstructions);
         dispatch(clearCart())
         router.replace("/success");
       }

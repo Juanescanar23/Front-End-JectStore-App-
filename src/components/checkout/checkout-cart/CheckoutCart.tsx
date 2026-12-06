@@ -61,12 +61,12 @@ export default function CheckoutCart({ cartItems, selectedShippingRate }: { cart
                       >
                         <div className="relative h-24 w-24 cursor-pointer rounded-2xl bg-sf-subtle xl:h-28 xl:w-28">
                           <GridTileImage
-                            alt={item?.node?.baseImage || item?.product?.name}
+                            key={imageSrc}
+                            alt={item?.node?.name || ''}
                             className="h-full w-full object-cover"
                             height={112}
                             src={imageSrc || NOT_IMAGE}
                             width={112}
-                            onError={(e) => (e.currentTarget.src = NOT_IMAGE)}
                           />
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col text-base">
