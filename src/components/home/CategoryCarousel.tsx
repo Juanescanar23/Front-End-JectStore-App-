@@ -1,6 +1,6 @@
 import { FC } from "react";
 import Link from "@/components/common/StorefrontLink";
-import { graphqlRequestNoCache } from "../../lib/graphql-fetch";
+import { graphqlRequest } from "../../lib/graphql-fetch";
 import { GET_HOME_CATEGORIES } from "@/graphql/catelog/queries/HomeCategories";
 import { GET_TREE_CATEGORIES } from "@/graphql/catelog/queries/Category";
 import { GridTileImage } from "../theme/ui/grid/Tile";
@@ -21,9 +21,10 @@ const CategoryCarousel: FC<CategoryCarouselProps> = async ({
   let topCategories: any[] = [];
 
   try {
-    const data = await graphqlRequestNoCache<any>(
+    const data = await graphqlRequest<any>(
       editorial?.category_ids.length ? GET_TREE_CATEGORIES : GET_HOME_CATEGORIES,
-      { getCategoryTree: true }
+      { getCategoryTree: true },
+      { publicCatalog: true, life: "minutes", tags: ["categories"] }
     );
 
     const categories = data?.homeCategories || [];

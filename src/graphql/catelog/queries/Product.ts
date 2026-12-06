@@ -126,6 +126,99 @@ export const GET_PRODUCT_BY_URL_KEY = gql`
   }
 `;
 
+export const GET_PUBLIC_PRODUCT_DETAIL = gql`
+  ${PRODUCT_DETAILED_FRAGMENT}
+
+  query GetPublicProductDetail($input: [FilterHomeCategoriesInput!]) {
+    products: allProducts(input: $input) {
+      data {
+        ...ProductDetailed
+        commerce {
+          payment {
+            cashOnDelivery {
+              available
+            }
+          }
+          soldOut {
+            showWhatsappCta
+            whatsappUrl
+          }
+        }
+        images {
+          url
+        }
+        cacheBaseImage {
+          smallImageUrl
+          mediumImageUrl
+          largeImageUrl
+          originalImageUrl
+        }
+        cacheGalleryImages {
+          smallImageUrl
+          mediumImageUrl
+          largeImageUrl
+          originalImageUrl
+        }
+        categories {
+          id
+          slug
+          name
+        }
+        variants: storefrontVariants {
+          id
+          sku
+          type
+          name
+          urlKey
+          price
+          storefrontPrice {
+            regular
+            final
+            currencyCode
+          }
+          isSaleable
+          commerce {
+            payment {
+              cashOnDelivery {
+                available
+              }
+            }
+            soldOut {
+              showWhatsappCta
+              whatsappUrl
+            }
+          }
+          images {
+            url
+          }
+          cacheBaseImage {
+            smallImageUrl
+            mediumImageUrl
+            largeImageUrl
+            originalImageUrl
+          }
+          cacheGalleryImages {
+            smallImageUrl
+            mediumImageUrl
+            largeImageUrl
+            originalImageUrl
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const GET_PRODUCT_REVIEWS = gql`
+  ${PRODUCT_REVIEW_FRAGMENT}
+
+  query GetProductReviews($input: [FilterHomeCategoriesInput!]) {
+    products: allProducts(input: $input) {
+      data { reviews: storefrontReviews { ...ProductReview } }
+    }
+  }
+`;
+
 export const GET_PRODUCT_SWATCH_REVIEW = gql`
   query ProductSwatchReview($input: [FilterHomeCategoriesInput!]) {
     products: allProducts(input: $input) {

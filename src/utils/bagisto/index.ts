@@ -21,12 +21,13 @@ import {
 } from "@/graphql/customer/mutations";
 import { DocumentNode } from "graphql";
 import { GRAPHQL_URL } from "@/utils/constants";
-import { GET_FOOTER, PAGE_BY_URL_KEY } from "@/graphql";
+import { PAGE_BY_URL_KEY } from "@/graphql";
+import { getStorefrontTheme } from "@/utils/server/storefront-theme";
 import { SUBSCRIBE_TO_NEWSLETTER } from "@/graphql/theme/mutations";
 import { createTenantAuthOptions } from "@utils/auth";
 import { requestHost } from "@/utils/request-host";
 import { RegisterInputs } from "@components/customer/RegistrationForm";
-import { GetFooterResponse, GetFooterVariables, ThemeCustomizationResult } from "@/types/theme/theme-customization";
+import { ThemeCustomizationResult } from "@/types/theme/theme-customization";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
 import {
   buildTenantForwardHeaders,
@@ -366,17 +367,7 @@ export async function subsCribeUser(
 
 export async function getThemeCustomization(): Promise<ThemeCustomizationResult> {
   try {
-    const res = await bagistoFetch<{
-      data: GetFooterResponse;
-      variables: GetFooterVariables;
-    }>({
-      query: GET_FOOTER,
-      isCookies: false,
-      cache: "no-store",
-      revalidate: 0,
-    });
-
-    const allThemes = res.body.data?.themeCustomization || [];
+    const allThemes = await getStorefrontTheme();
     const footerLinks = allThemes.filter((t) => t.type === "footer_links");
     const servicesContent = allThemes.filter((t) => t.type === "services_content");
 

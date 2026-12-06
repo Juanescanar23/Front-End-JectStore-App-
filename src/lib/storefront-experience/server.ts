@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
+import { EXPERIENCE_CONTEXT_HEADER, takeExperience } from "./request-context";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
   experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience,
@@ -16,7 +17,8 @@ export const getStorefrontExperience = cache(async () => {
   const selection = incoming.get(EXPERIENCE_REQUEST_HEADER);
   const pin = decodeExperiencePin(selection, host);
   if (!pin || pin.mode !== "request" || !selection) throw new StorefrontExperienceError("missing-request-selection");
-  const experience = await fetchStorefrontExperience({ host, incoming, pin: selection });
+  const experience = takeExperience(incoming.get(EXPERIENCE_CONTEXT_HEADER), host, selection)
+    ?? await fetchStorefrontExperience({ host, incoming, pin: selection });
   if (experience.engine !== "next" || experience.base_key !== pin.base_key
     || pin.published_revision_id !== experience.published_revision_id) {
     throw new StorefrontExperienceError("request-release-changed");

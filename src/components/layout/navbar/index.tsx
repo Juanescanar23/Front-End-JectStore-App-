@@ -31,7 +31,7 @@ export default async function Navbar({
     const data = await graphqlRequest<any>(
       GET_TREE_CATEGORIES,
       { getCategoryTree: true },
-      { tags: ["categories"], life: "hours" }
+      { publicCatalog: true, tags: ["categories"], life: "hours" }
     );
 
     const categories = Array.isArray(data?.homeCategories)

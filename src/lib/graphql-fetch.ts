@@ -1,3 +1,4 @@
+import { isAnonymousStorefrontRead, publicStorefrontRead } from "./storefront-experience/request-context";
 import { unstable_cache } from "next/cache";
 import { print, type DocumentNode } from "graphql";
 import {
@@ -173,6 +174,8 @@ export interface GraphQLRequestOptions {
   tags?: string[];
   life?: CacheLifeOption;
   noCache?: boolean;
+  /** Explicit read of public catalogue fields, including in storefront realtime mode. */
+  publicCatalog?: boolean;
   context?: Record<string, unknown>;
   fetchPolicy?: "cache-first" | "network-only" | "no-cache" | "cache-only";
 }
@@ -192,7 +195,8 @@ export async function graphqlRequest<
     ? await (await import("./storefront-experience/server")).getVerifiedExperienceContext()
     : null;
   const verifiedHost = experience ? requestHeaders?.get("host") || undefined : undefined;
-  const bypassCache = !requestHeaders || options?.noCache || STOREFRONT_REALTIME_MODE
+  const publicRead = Boolean(options?.publicCatalog && experience && requestHeaders && isAnonymousStorefrontRead(requestHeaders));
+  const bypassCache = !requestHeaders || options?.noCache || (options?.publicCatalog && !publicRead) || (STOREFRONT_REALTIME_MODE && !publicRead)
     || Boolean(requestHeaders.get("x-jectstore-next-preview-query") || requestHeaders.get("x-jectstore-next-published-preview-query"));
 
   if (bypassCache) {
@@ -261,7 +265,7 @@ export async function graphqlRequest<
     }
   );
 
-  return cachedQuery();
+  return publicRead ? publicStorefrontRead(cacheHost, cacheKey, 0, cachedQuery) : cachedQuery();
 }
 
 

@@ -23,7 +23,7 @@ export async function RelatedProductsSection({
           {
             input,
           },
-          { noCache: true }
+          { publicCatalog: true, tags: ["products"], life: "seconds" }
         );
     
         return dataById?.products?.data?.[0] || null;

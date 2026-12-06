@@ -140,7 +140,7 @@ test("server wrapper uses verified experience currency first and isolates legacy
         },
       },
       "@/lib/graphql-fetch": { graphqlRequest: async (_query, variables, options) => {
-        queries++; assert.equal(variables, undefined); assert.deepEqual(JSON.parse(JSON.stringify(options)), { tags: ["channel"], life: "hours" });
+        queries++; assert.equal(variables, undefined); assert.deepEqual(JSON.parse(JSON.stringify(options)), { publicCatalog: true, tags: ["channel"], life: "minutes" });
         return { getDefaultChannel: { baseCurrency: { code: scenario.channel } } };
       } },
     } });

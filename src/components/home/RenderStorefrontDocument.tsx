@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import ImageCarousel from "./ImageCarousel";
 import CreativeBannerCarousel from "./CreativeBannerCarousel";
-import ProductCarousel from "./ProductCarousel";
+import ProductCarousel, { seededCarousel } from "./ProductCarousel";
 import CategoryCarousel from "./CategoryCarousel";
 import { MobileSearchBar } from "@/components/layout/navbar/MobileSearch";
 import { CategoryCarouselSkeleton } from "@/components/common/skeleton/CategoryCarouselSkeleton";
@@ -19,6 +19,7 @@ export default function RenderStorefrontDocument({ document, currency }: { docum
     if (section.type === "store_intro" || !last || last[0]?.type === "store_intro") groups.push([section]);
     else last.push(section);
   }
+  const defaultNew = sections.find(section => section.type === "product_carousel" && seededCarousel(section.settings, "new"));
   const hasCatalogue = sections.some(section => section.type !== "store_intro");
   return (
     <>
@@ -37,7 +38,7 @@ export default function RenderStorefrontDocument({ document, currency }: { docum
               content = <CreativeBannerCarousel options={section.settings} />;
               break;
             case "product_carousel":
-              content = <ProductCarousel options={section.settings} layout={section.settings.layout} currency={currency} itemCount={section.settings.layout === "three-item" ? 3 : 4} />;
+              content = <ProductCarousel options={section.settings} excludeFrom={defaultNew?.type === "product_carousel" && seededCarousel(section.settings, "featured") ? defaultNew.settings : undefined} layout={section.settings.layout} currency={currency} itemCount={section.settings.layout === "three-item" ? 3 : 4} />;
               break;
             case "category_carousel":
               content = (

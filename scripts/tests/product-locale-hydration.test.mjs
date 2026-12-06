@@ -65,11 +65,11 @@ const clientDependencies = {
 test("the incumbent browser detector demonstrates why a Node navigator cannot choose SSR copy", () => {
   const server = load("src/utils/storefront-copy.ts", {}, { navigator: { language: "en-US" } });
   const browser = load("src/utils/storefront-copy.ts", {}, { navigator: { language: "en-US" }, document: { documentElement: { lang: "es" } } });
-  assert.equal(server.getStorefrontCopy("homeBreadcrumb", server.detectClientLocaleRoot()), "Home /");
-  assert.equal(browser.getStorefrontCopy("homeBreadcrumb", browser.detectClientLocaleRoot()), "Inicio /");
+  assert.equal(server.getStorefrontCopy("homeBreadcrumb", server.detectClientLocaleRoot()), "Home");
+  assert.equal(browser.getStorefrontCopy("homeBreadcrumb", browser.detectClientLocaleRoot()), "Inicio");
 });
 
-for (const [localeCode, expected] of [["es", "Inicio /"], ["es-MX", "Inicio /"], ["en-US", "Home /"], [null, "Inicio /"]]) {
+for (const [localeCode, expected] of [["es", "Inicio"], ["es-MX", "Inicio"], ["en-US", "Home"], [null, "Inicio"]]) {
   test(`real product component uses the same request locale for SSR and hydration: ${localeCode}`, () => {
     const serverComponent = load("src/components/catalog/product/ProductDescription.tsx", clientDependencies,
       { navigator: { language: "en-US" } }).ProductDescription;

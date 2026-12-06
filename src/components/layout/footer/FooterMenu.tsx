@@ -9,15 +9,17 @@ import type { NextFooterSettings } from "@/lib/storefront-experience/document";
 import { resolveFooterHref } from "@/utils/cms-links";
 
 const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; explicitUrl?: boolean }) => {
+  if (item.url?.trim() === "#") return null;
+  const title = ({ "Acerca de Nosotros": "Acerca de nosotros", "Contáctenos": "Contacto", "Servicio al Cliente": "Servicio al cliente", Twitter: "X" } as Record<string, string>)[item.title ?? ""] ?? item.title;
   return (
     <li className="text-selected-black dark:text-neutral-300">
       <Link
-        aria-label={`${item?.title}`}
-        title={`${item?.title}`}
+        aria-label={title}
+        title={title}
         className={`block px-0 py-1 md:p-2 ${explicitUrl ? "break-words whitespace-normal" : "text-nowrap"} text-sm underline-offset-4 text-selected-black dark:text-neutral-300 hover:text-black hover:underline md:inline-block dark:hover:text-neutral-300`}
         href={resolveFooterHref(item.url)}
       >
-        {item.title}
+        {title}
       </Link>
     </li>
   );

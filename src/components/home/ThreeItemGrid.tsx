@@ -134,9 +134,9 @@ export const ThreeItemGrid: FC<ThreeItemGridProps> = ({ title, description, prod
                 <h1 className="mb-4 font-outfit text-xl md:text-4xl font-semibold text-black dark:text-white">
                     {title}
                 </h1>
-                <p className="text-sm md:text-base font-normal text-black/60 dark:text-neutral-300">
+                {description && <p className="text-sm md:text-base font-normal text-black/60 dark:text-neutral-300">
                     {description}
-                </p>
+                </p>}
             </div>
             {
                 isDesktop ?

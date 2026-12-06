@@ -112,6 +112,7 @@ export interface ProductReviewNode {
 }
 
 export interface ProductData {
+  categories?: ProductNode["categories"];
   id?: string;
   sku?: string;
   type?: string;

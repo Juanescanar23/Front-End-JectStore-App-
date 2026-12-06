@@ -1,5 +1,4 @@
-import { GET_THEME_CUSTOMIZATION } from "@/graphql";
-import { graphqlRequest } from "../../lib/graphql-fetch";
+import { getStorefrontTheme } from "@/utils/server/storefront-theme";
 import RenderThemeCustomization from "@components/home/RenderThemeCustomization";
 import { ThemeCustomizationResponse } from "@/types/theme/theme-customization";
 import { getStorefrontExperience } from "@/lib/storefront-experience/server";
@@ -17,16 +16,7 @@ export default async function Home() {
   let themeCustomizations: ThemeCustomizationResponse["themeCustomization"] | undefined;
 
   try {
-    const data = await graphqlRequest<ThemeCustomizationResponse>(
-      GET_THEME_CUSTOMIZATION,
-      undefined,
-      {
-        tags: ["home", "theme", "theme-customization"],
-        life: "hours",
-      }
-    );
-
-    themeCustomizations = data?.themeCustomization;
+    themeCustomizations = await getStorefrontTheme();
   } catch (error) {
     console.error("Unable to resolve home theme customization:", error);
   }

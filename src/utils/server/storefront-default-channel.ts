@@ -20,7 +20,7 @@ export const getStorefrontDefaultChannel = cache(async () => {
   const data = await graphqlRequest<{ getDefaultChannel?: DefaultChannel | null }>(
     GET_DEFAULT_CHANNEL,
     undefined,
-    { tags: ["channel"], life: "hours" },
+    { publicCatalog: true, tags: ["channel"], life: "minutes" },
   );
   return data?.getDefaultChannel ?? null;
 });

@@ -38,7 +38,8 @@ const messages = {
     genericError: "Something went wrong.",
     quantityMinimum: "Quantity must be at least 1.",
     productReviewCreated: "Review submitted successfully.",
-    homeBreadcrumb: "Home /",
+    homeBreadcrumb: "Home",
+    breadcrumbLabel: "Breadcrumb",
     asLowAs: "As low as",
   },
   es: {
@@ -48,7 +49,8 @@ const messages = {
     genericError: "Ocurrio un error.",
     quantityMinimum: "La cantidad minima es 1.",
     productReviewCreated: "Reseña enviada correctamente.",
-    homeBreadcrumb: "Inicio /",
+    homeBreadcrumb: "Inicio",
+    breadcrumbLabel: "Ruta de navegación",
     asLowAs: "Desde",
   },
 } as const;

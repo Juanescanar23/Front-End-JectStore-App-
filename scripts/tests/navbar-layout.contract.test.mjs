@@ -87,6 +87,8 @@ test("navbar preserves long Unicode labels, branding, category limits, failure f
         const props = { data, allowsCheckout, branding };
         const before = await renderNavbar({ ...props, baseline: true });
         const after = await renderNavbar(props);
+        assert.equal(after.calls[0][2].publicCatalog, true);
+        delete after.calls[0][2].publicCatalog;
         assert.deepEqual(semantics(after), semantics(before));
         const pinned = nodes(after.tree, (node) => Object.hasOwn(node.props ?? {}, "data-storefront-pinned"));
         assert.deepEqual(pinned.map((node) => [node.type, node.props["data-storefront-pinned"]]), [["header", ""]]);

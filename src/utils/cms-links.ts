@@ -56,3 +56,18 @@ export function cmsPageAliasHref(
   const suffix = query.toString();
   return `/${slug}${suffix ? `?${suffix}` : ""}`;
 }
+
+const canonicalLegalPages = new Map([
+  ["terms-of-use", "terms-conditions"],
+  ["return-policy", "refund-policy"],
+]);
+
+export function legalPageAlias(pathname: string): string | undefined {
+  const slug = pathname.replace(/^\/(?:page\/)?/, "");
+  return canonicalLegalPages.has(slug) ? slug : undefined;
+}
+
+export function legalPageDestination(alias: string | undefined, redirect: unknown): string | undefined {
+  const canonical = alias && canonicalLegalPages.get(alias);
+  if (canonical && redirect === `/page/${canonical}`) return `/${canonical}`;
+}

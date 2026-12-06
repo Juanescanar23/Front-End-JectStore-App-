@@ -12,7 +12,8 @@ import {
   PRODUCT_TYPE,
 } from "@/utils/constants";
 import HeroCarousel from "@/components/common/slider/HeroCarousel";
-import { GET_PRODUCT_BY_URL_KEY, graphqlRequest } from "@/graphql";
+import { GET_PRODUCT_BY_URL_KEY, GET_PUBLIC_PRODUCT_DETAIL, GET_PRODUCT_REVIEWS } from "@/graphql/catelog/queries/Product";
+import { graphqlRequest } from "@/lib/graphql-fetch";
 import { ProductNode, ProductsResponse } from "@/components/catalog/type";
 import { RelatedProductsSection } from "@components/catalog/product/RelatedProductsSection";
 import ProductInfo from "@components/catalog/product/ProductInfo";
@@ -90,7 +91,7 @@ const collectProductImageUrls = (product?: ProductNode | null): string[] => {
   return Array.from(uniqueImages);
 };
 
-async function getSingleProduct(urlKey: string) {
+async function getSingleProduct(urlKey: string, preview: boolean) {
   try {
     const input = buildStorefrontFilterInput({
       base: {
@@ -101,23 +102,26 @@ async function getSingleProduct(urlKey: string) {
     });
 
     const dataById = await graphqlRequest<SingleProductResponse>(
-      GET_PRODUCT_BY_URL_KEY,
+      preview ? GET_PRODUCT_BY_URL_KEY : GET_PUBLIC_PRODUCT_DETAIL,
       {
         input,
       },
-      { noCache: true }
+      preview ? { noCache: true } : { publicCatalog: true, tags: ["product"], life: "seconds" }
     );
 
     return dataById?.products?.data?.[0] || null;
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error("Error fetching product:", {
-        message: error.message,
-        urlKey,
-        graphQLErrors: (error as unknown as Record<string, unknown>)
-          .graphQLErrors,
-      });
-    }
+  } catch {
+    console.error("Error fetching public product.");
+    return null;
+  }
+}
+
+async function getLiveReviews(urlKey: string) {
+  const input = buildStorefrontFilterInput({ base: { page: 1, limit: 1, url_key: urlKey } });
+  try {
+    const data = await graphqlRequest<SingleProductResponse>(GET_PRODUCT_REVIEWS, { input }, { noCache: true });
+    return data?.products?.data?.[0]?.reviews ?? null;
+  } catch {
     return null;
   }
 }
@@ -131,7 +135,7 @@ export default async function StorefrontProductDetail({
   previewProductId?: number;
   draft?: ProductNode;
 }) {
-  const product = draft ?? await getSingleProduct(fullPath);
+  const product = draft ?? await getSingleProduct(fullPath, previewProductId !== undefined);
 
   if (!product || (previewProductId !== undefined && Number(extractNumericId(product.id)) !== previewProductId)) return notFound();
 
@@ -202,6 +206,7 @@ export default async function StorefrontProductDetail({
               showReviews={showReviews}
               slug={fullPath}
               reviews={reviews}
+              liveReviews={previewProductId === undefined && !draft ? getLiveReviews(fullPath) : undefined}
               totalReview={reviews.length}
               draftPreview={draft !== undefined}
             />

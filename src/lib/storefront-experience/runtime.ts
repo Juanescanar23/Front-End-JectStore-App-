@@ -34,6 +34,23 @@ export type ExperiencePin = {
   issued_at: number;
   expires_at: number;
 };
+export const storefrontSocialLabels = { instagram: "Instagram", facebook: "Facebook", x: "X", tiktok: "TikTok", youtube: "YouTube", linkedin: "LinkedIn" } as const;
+export type StorefrontSocialLinks = Partial<Record<keyof typeof storefrontSocialLabels, string>>;
+
+function publicSocialLinks(value: unknown): StorefrontSocialLinks {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const links: StorefrontSocialLinks = {};
+  for (const platform of Object.keys(storefrontSocialLabels) as Array<keyof StorefrontSocialLinks>) {
+    const href = (value as Record<string, unknown>)[platform];
+    if (typeof href !== "string" || href.length > 2048) continue;
+    try {
+      const url = new URL(href);
+      if (url.protocol === "https:" && !url.username && !url.password) links[platform] = url.href;
+    } catch { /* Missing or malformed links stay hidden. */ }
+  }
+  return links;
+}
+
 export type StorefrontExperience = {
   schema_version: 1;
   engine: "next" | "visual";
@@ -48,6 +65,8 @@ export type StorefrontExperience = {
   document: NextStorefrontDocument | null;
   preview?: true;
   continuity_advanced_from?: number | null;
+  legal_redirect?: string | null;
+  social_links?: StorefrontSocialLinks;
 };
 
 export class StorefrontExperienceError extends Error {
@@ -264,10 +283,10 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
     try { document = parseNextStorefrontDocument(data.document); }
     catch { throw new StorefrontExperienceError("document-contract"); }
   }
-  const { brand_color, brand_color_configured, ...experience } = data;
+  const { brand_color, brand_color_configured, social_links, ...experience } = data;
   const brandColor = data.engine === "next" && document && brand_color_configured === true
     ? readBrandColor(brand_color) : null;
-  return { ...experience, channel, document, ...(brandColor ? { brand_color: brandColor } : {}) } as StorefrontExperience;
+  return { ...experience, channel, document, ...(social_links !== undefined ? { social_links: publicSocialLinks(social_links) } : {}), ...(brandColor ? { brand_color: brandColor } : {}) } as StorefrontExperience;
 }
 
 /** Configuration chooses the network destination. Request hosts only scope tenancy. */
@@ -475,13 +494,14 @@ function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> 
 }
 
 export async function fetchStorefrontExperience({
-  host, incoming = new Headers(), pin, previewQuery, legacyGuestToken, fetcher = fixedBackendRequest,
+  host, incoming = new Headers(), pin, previewQuery, legacyGuestToken, legalAlias, fetcher = fixedBackendRequest,
 }: {
   host: string;
   incoming?: Headers;
   pin?: string;
   previewQuery?: string;
   legacyGuestToken?: string;
+  legalAlias?: string;
   fetcher?: (url: URL, options: RequestInit) => Promise<Response>;
 }): Promise<StorefrontExperience> {
   if (canonicalExperienceHost(host) !== host) throw new StorefrontExperienceError("host", 400);
@@ -494,6 +514,7 @@ export async function fetchStorefrontExperience({
   const requestHeaders = new Headers({ Accept: "application/json", "Cache-Control": "no-store", Host: host });
   requestHeaders.set("x-tenant-host", host);
   requestHeaders.set("x-storefront-host", host);
+  if (legalAlias) requestHeaders.set("x-jectstore-legal-alias", legalAlias);
   if (pin) requestHeaders.set("x-jectstore-experience-pin", pin);
   if (legacyGuestToken && legacyGuestToken.length <= 4096) requestHeaders.set("x-jectstore-legacy-guest-token", legacyGuestToken);
   const language = incoming.get("accept-language");

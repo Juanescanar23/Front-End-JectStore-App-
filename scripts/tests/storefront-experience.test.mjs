@@ -53,6 +53,8 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   });
   const { print } = require("graphql");
   assert.match(print(GraphQL.GET_PRODUCT_BY_URL_KEY), /reviews: storefrontReviews/);
+  assert.doesNotMatch(print(GraphQL.GET_PUBLIC_PRODUCT_DETAIL), /reviews|customerId/);
+  assert.match(print(GraphQL.GET_PRODUCT_REVIEWS), /reviews: storefrontReviews/);
   const product = { id: "1", name: "Café de prueba", urlKey: "cafe", reviews: [{ name: "QA", rating: 5 }] };
   const graphCalls = [];
   let result = { ...product, reviews: null };
@@ -63,11 +65,17 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
     "@/components/common/skeleton/ProductSkeleton": { ProductGallerySkeleton: "ProductGallerySkeleton", ProductInfoSkeleton: "ProductInfoSkeleton", RelatedProductSkeleton: noop },
     "@/utils/constants": { getProductImageUrl: () => null },
     "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
-    "@/graphql": {
-      GET_PRODUCT_BY_URL_KEY: GraphQL.GET_PRODUCT_BY_URL_KEY,
+    "@/graphql/catelog/queries/Product": GraphQL,
+    "@/lib/graphql-fetch": {
       graphqlRequest: async (document, _variables, options) => {
-        assert.equal(options.noCache, true, "Price reads must not serve quotes beyond their validity");
         graphCalls.push(document);
+        if (document === GraphQL.GET_PUBLIC_PRODUCT_DETAIL) {
+          assert.equal(options.publicCatalog, true);
+          assert.equal(options.life, "seconds");
+          const detail = { id: result.id, name: result.name, urlKey: result.urlKey };
+          return { products: { data: [detail] } };
+        }
+        assert.equal(options.noCache, true, "Preview and reviews must bypass a shared cache");
         return { products: { data: [result] } };
       },
     },
@@ -89,14 +97,14 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
     .map(node => node.props.fallback?.type);
   assert.deepEqual(fallbacks.slice(0, 2), ["ProductGallerySkeleton", "ProductInfoSkeleton"]);
   const hidden = findProductProps(firstRender);
-  assert.equal(hidden.showReviews, false);
+  assert.equal(await hidden.liveReviews, null);
   assert.equal(hidden.totalReview, 0);
   assert.deepEqual(hidden.reviews, []);
   assert.equal(Object.hasOwn(hidden.product, "reviews"), false);
 
   result = { ...product, reviews: [] };
   const empty = findProductProps(await renderProduct({ fullPath: "cafe" }));
-  assert.equal(empty.showReviews, true);
+  assert.deepEqual(await empty.liveReviews, []);
   assert.equal(empty.totalReview, 0);
 
   result = product;
@@ -104,7 +112,48 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   assert.equal(shown.showReviews, true);
   assert.equal(shown.totalReview, 1);
   assert.deepEqual(shown.reviews, product.reviews);
-  assert.deepEqual(graphCalls, Array(3).fill(GraphQL.GET_PRODUCT_BY_URL_KEY));
+  assert.equal(shown.liveReviews, undefined);
+  assert.deepEqual(graphCalls, [GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS,
+    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY]);
+});
+
+test("public cache reads stay tenant-local and private cookies bypass them", async () => {
+  const context = loadSource("src/lib/storefront-experience/request-context.ts");
+  for (const cookie of ["guest_cart_token=fixture", "session=fixture", `${runtime.EXPERIENCE_COOKIE}=pin; private=fixture`]) {
+    assert.equal(context.isAnonymousStorefrontRead(new Headers({ cookie })), false);
+  }
+  assert.equal(context.isAnonymousStorefrontRead(new Headers({ authorization: "Bearer fixture" })), false);
+  assert.equal(context.isAnonymousStorefrontRead(new Headers({ [runtime.PREVIEW_QUERY_HEADER]: "fixture" })), false);
+  assert.equal(context.isAnonymousStorefrontRead(new Headers({ cookie: `${runtime.EXPERIENCE_COOKIE}=pin` })), true);
+  const first = "one.jectstore.test";
+  const second = "two.jectstore.test";
+  const get = (host, title) => context.publicStorefrontRead(host, "example-product", 10_000, async () => title);
+  assert.deepEqual(await Promise.all([get(first, "First"), get(first, "Duplicate"), get(second, "Second")]), ["First", "First", "Second"]);
+  context.discardStorefrontPublicReads(first);
+  assert.equal(await get(first, "Updated"), "Updated");
+  assert.equal(await get(second, "Unchanged"), "Second");
+  const ref = context.retainExperience(first, "signed-fixture", { engine: "next" });
+  assert.equal(context.takeExperience(ref, second, "signed-fixture"), undefined);
+  assert.equal(context.takeExperience(ref, first, "different-fixture"), undefined);
+  assert.deepEqual(context.takeExperience(ref, first, "signed-fixture"), { engine: "next" });
+  assert.equal(context.takeExperience(ref, first, "signed-fixture"), undefined);
+});
+
+test("legacy legal redirects require the exact locale-scoped backend record", () => {
+  const cms = loadSource("src/utils/cms-links.ts");
+  for (const path of ["/terms-of-use", "/page/terms-of-use"]) {
+    const alias = cms.legalPageAlias(path);
+    assert.equal(cms.legalPageDestination(alias, "/page/terms-conditions"), "/terms-conditions");
+    assert.equal(cms.legalPageDestination(alias, null), undefined);
+    assert.equal(cms.legalPageDestination(alias, "//other.test/page/terms-conditions"), undefined);
+  }
+  assert.equal(cms.legalPageAlias("/proposals/return-policy"), undefined);
+  assert.equal(cms.legalPageDestination(cms.legalPageAlias("/return-policy"), "/page/refund-policy"), "/refund-policy");
+});
+
+test("only configured HTTPS social links are exposed by the experience", () => {
+  const fixture = experience({ social_links: { x: "https://x.com/fixture", facebook: "#", linkedin: "javascript:void(0)", unsupported: "https://example.test" } });
+  assert.deepEqual(runtime.parseStorefrontExperience(fixture).social_links, { x: "https://x.com/fixture" });
 });
 
 test("editorial limits count Unicode code points exactly like PHP mb_strlen", () => {
@@ -654,7 +703,7 @@ const element = (type, props) => ({ type, props: props || {} });
 const componentMocks = {
   react: { Suspense: "Suspense" }, "react/jsx-runtime": { jsx: element, jsxs: element, Fragment: "Fragment" },
   "@/components/common/StorefrontLink": { default: "a", __esModule: true },
-  "./ImageCarousel": { default: "ImageCarousel", __esModule: true }, "./ProductCarousel": { default: "ProductCarousel", __esModule: true },
+  "./ImageCarousel": { default: "ImageCarousel", __esModule: true }, "./ProductCarousel": { default: "ProductCarousel", __esModule: true, seededCarousel: () => false },
   "./CreativeBannerCarousel": { default: "CreativeBannerCarousel", __esModule: true },
   "./CategoryCarousel": { default: "CategoryCarousel", __esModule: true }, "@/components/layout/navbar/MobileSearch": { MobileSearchBar: "MobileSearchBar" },
   "@/components/common/skeleton/CategoryCarouselSkeleton": { CategoryCarouselSkeleton: "CategorySkeleton" },
@@ -854,7 +903,7 @@ test("actual product layouts pass authoritative currency unchanged on desktop an
   products[2].type = "configurable";
   const jsx = { jsx: element, jsxs: element, Fragment: "Fragment" };
   const carousel = loadSource("src/components/home/ProductCarousel.tsx", {
-    "react/jsx-runtime": jsx, "../../lib/graphql-fetch": { graphqlRequestNoCache: async () => ({ products: { data: products } }) },
+    "react/jsx-runtime": jsx, "../../lib/graphql-fetch": { graphqlRequest: async () => ({ products: { data: products } }) },
     "@/graphql/catelog/queries/Product": { GET_PRODUCTS: {} }, "./ThreeItemGrid": { ThreeItemGrid: "ThreeItemGrid" },
     "./ProductCarouselTheme": { __esModule: true, default: "ProductGrid" },
     "@/utils/server/storefront-currency": { getStorefrontCurrencyCode: async () => "COP" },
@@ -915,7 +964,7 @@ test("carousel preserves catalog salability through both actual product-card CTA
     "@utils/constants": { getProductImageUrl: () => "/image.svg" },
   }).default;
   const carousel = loadSource("src/components/home/ProductCarousel.tsx", {
-    "react/jsx-runtime": jsx, "../../lib/graphql-fetch": { graphqlRequestNoCache: async () => ({ products: { data: products } }) },
+    "react/jsx-runtime": jsx, "../../lib/graphql-fetch": { graphqlRequest: async () => ({ products: { data: products } }) },
     "@/graphql/catelog/queries/Product": { GET_PRODUCTS: {} }, "./ThreeItemGrid": { ThreeItemGrid: "ThreeItemGrid" },
     "./ProductCarouselTheme": { __esModule: true, default: theme },
     "@/utils/server/storefront-currency": { getStorefrontCurrencyCode: async () => "COP" },

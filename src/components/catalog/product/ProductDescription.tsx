@@ -51,6 +51,7 @@ export function ProductDescription({
   const searchParams = useSearchParams();
   const [userInteracted, setUserInteracted] = useState(false);
   const localeRoot = resolveLocaleRoot(localeCode);
+  const category = product.categories?.find(item => item.slug && item.name);
 
   const superAttributes = productSwatchReview?.superAttributeOptions
     ? safeParse(productSwatchReview.superAttributeOptions)
@@ -100,14 +101,13 @@ export function ProductDescription({
   return (
     <>
       <div className="mb-2 flex flex-col pb-6">
-        <div className="hidden lg:flex flex-col gap-3 shrink-0 mb-2">
-          <Link
-            href="/"
-            className="w-fit text-sm font-medium text-nowrap relative text-neutral-500 before:absolute before:bottom-0 before:left-0 before:h-px before:w-0 before:bg-current before:transition-all before:duration-300 before:content-[''] hover:text-black hover:before:w-full dark:text-neutral-400 dark:hover:text-neutral-300"
-          >
-            {getStorefrontCopy("homeBreadcrumb", localeRoot)}
-          </Link>
-        </div>
+        <nav aria-label={getStorefrontCopy("breadcrumbLabel", localeRoot)} className="mb-2 text-sm text-neutral-500 dark:text-neutral-400">
+          <ol className="flex flex-wrap gap-x-2">
+            <li><Link href="/" className="hover:underline">{getStorefrontCopy("homeBreadcrumb", localeRoot)}</Link></li>
+            {category?.slug && <li><span aria-hidden="true">/ </span><Link href={`/search/${encodeURIComponent(category.slug)}`} className="hover:underline">{category.name}</Link></li>}
+            <li aria-current="page"><span aria-hidden="true">/ </span>{product.name}</li>
+          </ol>
+        </nav>
         <h1 className="font-outfit text-2xl md:text-3xl lg:text-4xl font-semibold">
           {product?.name || ""}
         </h1>

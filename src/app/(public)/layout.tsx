@@ -9,10 +9,9 @@ export default async function RootLayout({
 }: {
   children: ReactNode;
 }) {
-  const experience = await getStorefrontExperience();
-  const branding = await getStorefrontSeoPayload();
+  const [experience, branding] = await Promise.all([getStorefrontExperience(), getStorefrontSeoPayload()]);
   return (
-    <StorefrontShell document={experience?.document} brandColor={experience?.brand_color}>
+    <StorefrontShell document={experience?.document} brandColor={experience?.brand_color} socialLinks={experience?.social_links}>
       <StorefrontErrorNameProvider name={branding?.siteName ?? null}>
         {children}
       </StorefrontErrorNameProvider>

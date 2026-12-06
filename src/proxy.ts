@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { legalPageAlias, legalPageDestination } from "@/utils/cms-links";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
 import { decodeTenantSession } from "@/utils/tenant-session";
+import { EXPERIENCE_CONTEXT_HEADER, isAnonymousStorefrontRead, publicStorefrontRead, retainExperience } from "@/lib/storefront-experience/request-context";
 import { closedStorefrontResponse } from "@/lib/storefront-experience/closed";
 import {
   canonicalExperienceHost, decodeExperiencePin, encodeExperiencePin, experienceRequestAuthority,
@@ -95,6 +97,10 @@ export async function proxy(request: NextRequest) {
     }
 
     let response: NextResponse | undefined;
+    const contactPath = pathname === "/contact-us" || pathname === "/contact-us/send-mail";
+    if (pathname === "/page/contact-us" && ["GET", "HEAD"].includes(request.method)) {
+      return NextResponse.redirect(new URL(`/contact-us${request.nextUrl.search}`, request.url), 301);
+    }
     if (experiencesEnabledForHost(host) && isExperiencePage(pathname)) {
       const signingKey = runtimeSigningKey();
       let previous = decodeExperiencePin(request.cookies.get(EXPERIENCE_COOKIE)?.value, host, signingKey);
@@ -112,14 +118,27 @@ export async function proxy(request: NextRequest) {
         }
       }
       const selection = previous ? encodeExperiencePin(previous, signingKey) : undefined;
-      const experience = await fetchStorefrontExperience({ host, incoming: forwarded, pin: selection, legacyGuestToken });
+      const legalAlias = ["GET", "HEAD"].includes(request.method) ? legalPageAlias(pathname) : undefined;
+      const lookup = () => fetchStorefrontExperience({ host, incoming: forwarded, pin: selection, legacyGuestToken, legalAlias });
+      const publicPage = request.method === "GET" && !request.nextUrl.search && !legalAlias
+        && (pathname === "/" || /^\/product\/[a-zA-Z0-9-]+$/.test(pathname))
+        && !selection && !legacyGuestToken && isAnonymousStorefrontRead(forwarded);
+      const experience = publicPage
+        ? await publicStorefrontRead(host, `published:${forwarded.get("accept-language")?.slice(0, 256) ?? ""}`, 5_000, lookup)
+        : await lookup();
+      const destination = legalPageDestination(legalAlias, experience.legal_redirect);
+      if (destination) {
+        const result = NextResponse.redirect(new URL(`${destination}${request.nextUrl.search}`, request.url), 301);
+        result.headers.set("Cache-Control", "private, no-store");
+        return result;
+      }
       const pin: ExperiencePin = pinForExperience(experience, host, previous);
       const signed = encodeExperiencePin(pin, signingKey);
       forwarded.set("x-locale", experience.locale);
       forwarded.set("x-jectstore-experience-channel", String(experience.channel.id));
       forwarded.set("x-jectstore-experience-revision", String(experience.published_revision_id ?? 0));
       // The receipt for orders handed off by Next is always rendered here.
-      const useNative = experience.engine === "visual" && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/");
+      const useNative = contactPath || (experience.engine === "visual" && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
       if (useNative) {
         // Native published previews keep the authenticated panel's fetch
         // marker after removing all incoming internal headers.
@@ -132,7 +151,9 @@ export async function proxy(request: NextRequest) {
         forwarded.set("x-jectstore-experience-pin", encodeExperiencePin(requestPinForExperience(experience, host), signingKey));
         response = NextResponse.rewrite(nativeDestination(pathname, request.nextUrl.search), { request: { headers: forwarded } });
       } else {
-        forwarded.set(EXPERIENCE_REQUEST_HEADER, encodeExperiencePin(requestPinForExperience(experience, host), signingKey));
+        const requestPin = encodeExperiencePin(requestPinForExperience(experience, host), signingKey);
+        forwarded.set(EXPERIENCE_REQUEST_HEADER, requestPin);
+        forwarded.set(EXPERIENCE_CONTEXT_HEADER, retainExperience(host, requestPin, experience));
         response = NextResponse.next({ request: { headers: forwarded } });
       }
       response.cookies.set(EXPERIENCE_COOKIE, signed, {

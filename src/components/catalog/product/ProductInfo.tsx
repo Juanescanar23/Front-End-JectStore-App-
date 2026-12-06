@@ -12,6 +12,7 @@ export default async function ProductInfo({
   reviews,
   showReviews,
   totalReview,
+  liveReviews,
   draftPreview = false,
 }: {
   product: ProductData;
@@ -19,13 +20,15 @@ export default async function ProductInfo({
   reviews: ProductReviewNode[];
   showReviews: boolean;
   totalReview: number;
+  liveReviews?: Promise<ProductReviewNode[] | null>;
   draftPreview?: boolean;
 }) {
-  const [productSwatchReview, tenantWhatsApp, localeCode, origin] = await Promise.all([
+  const [productSwatchReview, tenantWhatsApp, localeCode, origin, live] = await Promise.all([
     draftPreview ? null : getProductWithSwatchAndReview(slug),
     draftPreview ? null : getTenantWhatsAppConfig(),
     getStorefrontLocaleCode(),
     getRequestBaseUrl(),
+    liveReviews,
   ]);
   const whatsappProductUrl = buildProductWhatsAppUrl(tenantWhatsApp, {
     productName: product.name || "Producto",
@@ -37,9 +40,9 @@ export default async function ProductInfo({
     <ProductDescription
       product={product}
       productSwatchReview={productSwatchReview}
-      reviews={reviews}
-      showReviews={showReviews}
-      totalReview={totalReview}
+      reviews={live === undefined ? reviews : live ?? []}
+      showReviews={live === undefined ? showReviews : live !== null}
+      totalReview={live === undefined ? totalReview : live?.length ?? 0}
       allowsCheckout={tenantWhatsApp?.allowsCheckout !== false}
       whatsappProductUrl={whatsappProductUrl}
       localeCode={localeCode || "es"}

@@ -3,17 +3,19 @@ import { Suspense } from "react";
 import { isObject } from "@/utils/type-guards";
 import { getThemeCustomization } from "@/utils/bagisto";
 import LogoIcon from "@components/common/icons/LogoIcon";
-import FaceBookIcon from "@components/common/icons/social-icon/FaceBookIcon";
-import InstaGramIcon from "@components/common/icons/social-icon/InstaGramIcon";
-import TwitterIcon from "@components/common/icons/social-icon/TwitterIcon";
 import Subscribe from "./Subscribe";
 import FooterMenu from "./FooterMenu";
 import ServiceContent from "./ServiceContent";
 import { ThemeCustomizationTranslationNode } from "@/types/theme/theme-customization";
 import { getStorefrontSeoPayload } from "@/utils/server/storefront-seo";
+import { storefrontSocialLabels, type StorefrontSocialLinks } from "@/lib/storefront-experience/runtime";
 import type { NextFooterSettings, NextHeaderSettings } from "@/lib/storefront-experience/document";
 
-export default async function Footer({ editorial, branding: editorialBranding }: { editorial?: NextFooterSettings; branding?: NextHeaderSettings } = {}) {
+export default async function Footer({ editorial, branding: editorialBranding, socialLinks = {} }: {
+  editorial?: NextFooterSettings;
+  branding?: NextHeaderSettings;
+  socialLinks?: StorefrontSocialLinks;
+} = {}) {
   const skeleton =
     "w-full h-6 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700";
   const [menu, branding] = await Promise.all([
@@ -24,6 +26,7 @@ export default async function Footer({ editorial, branding: editorialBranding }:
   const serviceTranslations = services?.translations || [];
   const logoSrc = editorialBranding?.logo_url || branding?.logo;
   const logoAlt = editorialBranding?.brand_name || branding?.siteName || branding?.title || "JectStore";
+  const configuredSocialLinks = Object.entries(socialLinks) as Array<[keyof StorefrontSocialLinks, string]>;
 
   return (
     <>
@@ -49,35 +52,11 @@ export default async function Footer({ editorial, branding: editorialBranding }:
               <LogoIcon src={logoSrc} alt={logoAlt} />
               <span className="sr-only">Ir al inicio</span>
             </Link>
-            <div className="flex gap-[14px]">
-              <Link
-                href={"#"}
-                aria-label={`Visitar ${logoAlt} en Facebook`}
-                title="Facebook"
-                target="_blank"
-                className="cursor-pointer">
-                <FaceBookIcon />
-                <span className="sr-only">Facebook</span>
-              </Link>
-              <Link
-                href={"#"}
-                aria-label={`Visitar ${logoAlt} en Instagram`}
-                title="Instagram"
-                target="_blank"
-                className="cursor-pointer">
-                <InstaGramIcon />
-                <span className="sr-only">Instagram</span>
-              </Link>
-              <Link
-                href={"#"}
-                aria-label={`Visitar ${logoAlt} en Twitter`}
-                title="Twitter"
-                target="_blank"
-                className="cursor-pointer">
-                <TwitterIcon />
-                <span className="sr-only">Twitter</span>
-              </Link>
-            </div>
+            {configuredSocialLinks.length > 0 && <ul className="flex flex-wrap gap-3">
+              {configuredSocialLinks.map(([platform, href]) => (
+                <li key={platform}><a className="hover:underline" href={href} target="_blank" rel="noopener noreferrer">{storefrontSocialLabels[platform]}</a></li>
+              ))}
+            </ul>}
           </div>
           <div className="flex flex-col gap-x-8 md:flex-row lg:gap-x-[50px]">
             <Suspense

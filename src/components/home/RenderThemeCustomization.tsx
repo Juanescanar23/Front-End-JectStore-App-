@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { safeParse } from "@utils/helper";
 import { ThemeCustomizationResponse } from "@/types/theme/theme-customization";
 import ImageCarousel from "./ImageCarousel";
-import ProductCarousel from "./ProductCarousel";
+import ProductCarousel, { seededCarousel, type CarouselOptions } from "./ProductCarousel";
 import CategoryCarousel from "./CategoryCarousel";
 import { MobileSearchBar } from "@components/layout/navbar/MobileSearch";
 import { CategoryCarouselSkeleton } from "@components/common/skeleton/CategoryCarouselSkeleton";
@@ -34,6 +34,14 @@ const RenderThemeCustomization = async ({
         (a.sortOrder || 0) - (b.sortOrder || 0)
     );
 
+    const defaultNew = sortedThemes.filter(node => node.type === "product_carousel" && isEnabled(node.status))
+        .map((node): CarouselOptions | undefined => {
+            const translation = pickTranslationByLocale(node.translations, localeCode);
+            const settings = safeParse<CarouselOptions>(translation?.options as string);
+            return settings ? { ...settings, title: node.name ?? undefined } : undefined;
+        })
+        .find((settings): settings is CarouselOptions => Boolean(settings && seededCarousel(settings, "new")));
+
     return (
         <>
             <MobileSearchBar />
@@ -57,15 +65,17 @@ const RenderThemeCustomization = async ({
                             return <ImageCarousel key={node.id} options={options as any} />;
                         case "product_carousel": {
                             productCarouselIndex++;
-                            const opts = options as any;
-                            const limit = opts?.filters?.limit ? parseInt(opts.filters.limit, 10) : undefined;
+                            const opts = { ...options, title: node.name } as CarouselOptions;
+                            const limitSetting = !Array.isArray(opts.filters) ? opts.filters?.limit : undefined;
+                            const limit = limitSetting ? parseInt(String(limitSetting), 10) : undefined;
                             const itemCount = limit || (productCarouselIndex === 1 ? 3 : 4);
                             const sortOrder = typeof node?.sortOrder === "number" ? node.sortOrder : undefined;
                             return (
                                 <ProductCarousel
                                     key={node.id}
                                     currency={currency}
-                                    options={{ ...options, title: node.name } as any}
+                                    options={opts}
+                                    excludeFrom={seededCarousel(opts, "featured") ? defaultNew : undefined}
                                     itemCount={itemCount}
                                     sortOrder={productCarouselIndex === 1 ? 2 : sortOrder}
                                 />
