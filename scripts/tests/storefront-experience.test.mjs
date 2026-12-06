@@ -238,6 +238,34 @@ test("experience envelope distinguishes explicit legacy Next, published Next and
   assert.equal(runtime.parseStorefrontExperience(experience({ preview: true, published_revision_id: null }), true).preview, true);
 });
 
+test("empty cover gets an editable placeholder only in the authorized draft renderer", () => {
+  const privateDraft = { preview: true, published_revision_id: null, editor_preview: true };
+  assert.equal(runtime.parseStorefrontExperience(experience(privateDraft), true).editor_preview, true);
+  assert.throws(() => runtime.parseStorefrontExperience(experience({ editor_preview: true })), { code: "editor-preview-contract" });
+  assert.throws(() => runtime.parseStorefrontExperience(experience({ ...privateDraft, published_revision_id: 12 }), true), { code: "editor-preview-contract" });
+
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { createElement } = require("react");
+  const blank = () => null;
+  const { default: View } = loadSource("src/components/home/RenderStorefrontDocument.tsx", {
+    "./ImageCarousel": ({ options }) => options.images.length ? createElement("img", { src: options.images[0].image }) : null,
+    "./CreativeBannerCarousel": blank,
+    "./ProductCarousel": { __esModule: true, default: blank, seededCarousel: () => false },
+    "./CategoryCarousel": blank,
+    "./StoreIntro": blank,
+    "@/components/layout/navbar/MobileSearch": { MobileSearchBar: blank },
+    "@/components/common/skeleton/CategoryCarouselSkeleton": { CategoryCarouselSkeleton: blank },
+  });
+  const document = { ...nextDocument(), sections: [{ id: "cover", type: "image_carousel", visible: true, settings: { images: [] } }] };
+  const props = { document, currency: "USD" };
+  assert.doesNotMatch(renderToStaticMarkup(createElement(View, props)), /Sube la imagen/);
+  assert.match(renderToStaticMarkup(createElement(View, { ...props, emptyBannerLabel: "Sube la imagen de tu portada" })), /data-storefront-section-id="cover"[^>]*>Sube la imagen de tu portada/);
+  document.sections[0].settings.images.push({ image: "/storage/cover.webp" });
+  const custom = renderToStaticMarkup(createElement(View, { ...props, emptyBannerLabel: "Sube la imagen de tu portada" }));
+  assert.match(custom, /img[^>]*src="\/storage\/cover.webp"/);
+  assert.doesNotMatch(custom, /Sube la imagen/);
+});
+
 test("signed engine pin binds host, base, release, timestamp and maximum lifetime", () => {
   const signed = runtime.encodeExperiencePin(pin(), KEY);
   assert.deepEqual(runtime.decodeExperiencePin(signed, HOST, KEY, NOW), pin());

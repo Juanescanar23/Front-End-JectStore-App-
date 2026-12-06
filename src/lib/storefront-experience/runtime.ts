@@ -64,6 +64,7 @@ export type StorefrontExperience = {
   published_revision_id: number | null;
   document: NextStorefrontDocument | null;
   preview?: true;
+  editor_preview?: boolean;
   continuity_advanced_from?: number | null;
   legal_redirect?: string | null;
   social_links?: StorefrontSocialLinks;
@@ -275,6 +276,9 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
     || preview !== (data.preview === true)) throw new StorefrontExperienceError("response-contract");
   if (Object.hasOwn(data, "continuity_advanced_from") && !(data.continuity_advanced_from === null || Number.isSafeInteger(data.continuity_advanced_from) && Number(data.continuity_advanced_from) > 0)) throw new StorefrontExperienceError("continuity-contract");
   if (preview && (data.engine !== "next" || Number(data.version) < 1 || data.document === null)) throw new StorefrontExperienceError("preview-contract");
+  if (data.editor_preview !== undefined && (!preview || typeof data.editor_preview !== "boolean" || data.published_revision_id !== null)) {
+    throw new StorefrontExperienceError("editor-preview-contract");
+  }
   if (!preview && data.published_revision_id === null && (data.engine !== "next" || data.version !== 0 || data.document !== null)) throw new StorefrontExperienceError("legacy-contract");
   if (data.engine === "visual" && data.document !== null) throw new StorefrontExperienceError("native-document");
   if (data.engine === "next" && data.published_revision_id !== null && data.document === null) throw new StorefrontExperienceError("missing-document");

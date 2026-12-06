@@ -9,7 +9,11 @@ import type { NextStorefrontDocument } from "@/lib/storefront-experience/documen
 import StoreIntro from "./StoreIntro";
 
 /** Preview and publication share the same renderer, with no preset substitution. */
-export default function RenderStorefrontDocument({ document, currency }: { document: NextStorefrontDocument; currency: string }) {
+export default function RenderStorefrontDocument({ document, currency, emptyBannerLabel }: {
+  document: NextStorefrontDocument;
+  currency: string;
+  emptyBannerLabel?: string;
+}) {
   const sections = document.sections.filter(section => section.visible);
   // Keep the incumbent container for catalogue-only documents. Intro sections
   // already own their spacing; grouping preserves order without double padding.
@@ -29,6 +33,12 @@ export default function RenderStorefrontDocument({ document, currency }: { docum
       ) : (
       <section key={group[0].id} className="w-full max-w-screen-2xl mx-auto pb-4 px-4 xss:px-7.5">
         {group.map((section) => {
+          if (emptyBannerLabel && (section.type === "image_carousel" || section.type === "creative_banner_carousel")
+            && section.settings.images.length === 0) {
+            return <div key={section.id} data-storefront-section-id={section.id} className="my-4 rounded-lg border border-dashed p-8 text-center">
+              {emptyBannerLabel}
+            </div>;
+          }
           let content;
           switch (section.type) {
             case "image_carousel":
