@@ -71,3 +71,36 @@ export function legalPageDestination(alias: string | undefined, redirect: unknow
   const canonical = alias && canonicalLegalPages.get(alias);
   if (canonical && redirect === `/page/${canonical}`) return `/${canonical}`;
 }
+
+/** Collapse only aliases confirmed as 301s by the current store. */
+export function canonicalFooterColumns<Item extends { url?: string; title?: string }>(
+  columns?: Partial<Record<"column_1" | "column_2" | "column_3", Item[]>> | null,
+  redirects?: Record<string, unknown>,
+) {
+  if (!columns || !redirects) return columns;
+
+  const active = new Map([...canonicalLegalPages].filter(([alias, target]) => redirects[alias] === target));
+  const activeTargets = new Set(active.values());
+  const lists = [columns.column_1 ?? [], columns.column_2 ?? [], columns.column_3 ?? []];
+  const pathSlug = (item: Item) => {
+    const match = /^\/(?:page\/)?([a-z-]+)$/.exec(resolveFooterHref(item.url));
+    return match?.[1] ?? "";
+  };
+  const available = new Set(lists.flat().map(pathSlug));
+  const seen = new Set<string>();
+  const items = lists.map((list) => list.flatMap((item) => {
+    const slug = pathSlug(item);
+    const canonical = active.get(slug);
+    if (!canonical && !activeTargets.has(slug)) return [item];
+    if (canonical && available.has(canonical)) return [];
+    const target = canonical ?? slug;
+    if (seen.has(target)) return [];
+    seen.add(target);
+
+    if (!canonical) return [item];
+    const title = target === "terms-conditions" ? "Términos y condiciones" : "Cambios y devoluciones";
+    return [{ ...item, url: `/page/${target}`, title }];
+  }));
+
+  return { column_1: items[0], column_2: items[1], column_3: items[2] };
+}

@@ -8,6 +8,9 @@ export type WhatsAppOrder = {
   number: string;
   status: string;
   whatsappUrl: string | null;
+  total: string | null;
+  currencyCode: string | null;
+  items: { name: string; quantity: number }[];
 };
 
 export function isWhatsAppOrderId(value: unknown): value is number {
@@ -16,7 +19,7 @@ export function isWhatsAppOrderId(value: unknown): value is number {
 
 export function parseWhatsAppOrder(value: unknown): WhatsAppOrder | null {
   if (!value || typeof value !== "object") return null;
-  const { id, number, status, whatsappUrl } = value as Record<string, unknown>;
+  const { id, number, status, whatsappUrl, total, currencyCode, items } = value as Record<string, unknown>;
   if (!isWhatsAppOrderId(id) || typeof number !== "string" || !number || typeof status !== "string") return null;
 
   let link = null;
@@ -31,5 +34,14 @@ export function parseWhatsAppOrder(value: unknown): WhatsAppOrder | null {
     }
   }
 
-  return { id, number, status, whatsappUrl: link };
+  const products = Array.isArray(items) ? items.flatMap((item) =>
+    item && typeof item.name === "string" && item.name.trim() && Number.isSafeInteger(item.quantity) && item.quantity > 0
+      ? [{ name: item.name, quantity: item.quantity as number }] : []
+  ) : [];
+  return {
+    id, number, status, whatsappUrl: link,
+    total: typeof total === "string" && /^\d+(?:\.\d+)?$/.test(total) ? total : null,
+    currencyCode: typeof currencyCode === "string" && /^[A-Z]{3}$/.test(currencyCode) ? currencyCode : null,
+    items: products,
+  };
 }

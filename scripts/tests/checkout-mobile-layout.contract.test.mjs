@@ -48,6 +48,7 @@ const cart = {
 function summary({ expanded, counters = { timers: 0, scrolls: 0 } } = {}) {
   const Component = load(summaryFile, {
     "react/jsx-runtime": jsx,
+    "@/components/checkout/ShippingAmount": { ShippingAmount: () => React.createElement("span", null, "Gratis") },
     "@/utils/constants": { DEFAULT_OPTION: "Default" },
     "@utils/constants": { NOT_IMAGE: "/image/placeholder.webp" },
     "@/utils/hooks/useScrollTo": { useScrollTo: () => () => { counters.scrolls++; } },

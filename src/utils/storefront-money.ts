@@ -19,15 +19,16 @@ export function storefrontMoneyLocale(value: unknown): string | undefined {
 export function formatStorefrontPrice(amount: string, currencyCode: string | null, moneyLocale?: string): string {
   if (!currencyCode) return "—";
 
-  const formatter = new Intl.NumberFormat(moneyLocale ?? (currencyCode === "COP" ? "en-US" : undefined), {
+  const locale = moneyLocale ?? (currencyCode === "COP" ? "es-CO" : undefined);
+  const formatter = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: currencyCode,
     currencyDisplay: moneyLocale ? "symbol" : "narrowSymbol",
     ...(currencyCode === "COP" ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
-    ...(moneyLocale ? { useGrouping: "always" } : {}),
+    ...(locale ? { useGrouping: "always" } : {}),
   });
   const value = parseFloat(amount);
-  if (currencyCode !== "USD" || !DOLLAR_REGIONS.has(moneyLocale?.split("-").at(-1) ?? "")) {
+  if (currencyCode !== "USD" || !DOLLAR_REGIONS.has(locale?.split("-").at(-1) ?? "")) {
     return formatter.format(value);
   }
 

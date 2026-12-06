@@ -11,7 +11,9 @@ export const CREATE_WHATSAPP_ORDER = `
 `;
 
 export const READ_WHATSAPP_ORDER = `
-  query ReadWhatsAppOrder($id: Int!, $receiptToken: String) {
-    readWhatsAppOrder(id: $id, receiptToken: $receiptToken) { id number status whatsappUrl }
+  query ReadWhatsAppOrderDetails($id: Int!, $receiptToken: String) {
+    readWhatsAppOrder(id: $id, receiptToken: $receiptToken) {
+      id number status whatsappUrl total currencyCode items { name quantity }
+    }
   }
 `;

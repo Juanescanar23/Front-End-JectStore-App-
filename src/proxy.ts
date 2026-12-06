@@ -46,6 +46,13 @@ export async function proxy(request: NextRequest) {
     const authority = experienceRequestAuthority(request.headers.get("host"));
     const host = canonicalExperienceHost(authority);
     const forwarded = safeRequestHeaders(request.headers, host, request.nextUrl.protocol);
+    if (pathname === "/sitemap.xml") {
+      forwarded.delete("cookie");
+      forwarded.delete("authorization");
+      return NextResponse.rewrite(nativeDestination("/sitemap.xml", ""), { request: { headers: forwarded } });
+    }
+    if (/^\/(?:composer|package)\.json$/.test(pathname)) return new NextResponse(null, { status: 404 });
+
     const publishedScope =
       pathname === PUBLISHED_PREVIEW_PATHS.home ? "home" :
       pathname === PUBLISHED_PREVIEW_PATHS.product ? "product" : null;
@@ -182,5 +189,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|api(?:/|$)|admin(?:/|$)|graphql(?:/|$)|storage(?:/|$)|themes(?:/|$)|vendor(?:/|$)|assets(?:/|$)|css(?:/|$)|js(?:/|$)|cache(?:/|$)|portal(?:/|$)|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest).*)"],
+  matcher: ["/((?!_next/static|_next/image|api(?:/|$)|admin(?:/|$)|graphql(?:/|$)|storage(?:/|$)|themes(?:/|$)|vendor(?:/|$)|assets(?:/|$)|css(?:/|$)|js(?:/|$)|cache(?:/|$)|portal(?:/|$)|favicon.ico|robots.txt|manifest.webmanifest).*)"],
 };

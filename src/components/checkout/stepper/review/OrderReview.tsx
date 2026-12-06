@@ -1,4 +1,6 @@
 "use client";
+
+import { shippingMethodLabel } from "@/utils/checkout-shipping";
 import { useForm } from "react-hook-form";
 import {
   AddressDataTypes,
@@ -76,7 +78,7 @@ export default function OrderReview({
                   className="break-all px-6 py-4 font-medium text-sf-content"
                   scope="row"
                 >
-                  {selectedShippingRateTitle}
+                  {shippingMethodLabel(selectedShippingRateTitle)}
                 </th>
               </tr>
               <tr className="">

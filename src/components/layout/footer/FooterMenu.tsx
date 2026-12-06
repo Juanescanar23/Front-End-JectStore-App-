@@ -6,7 +6,7 @@ import { safeParse } from "@/utils/helper";
 import { pickTranslationByLocale } from "@/utils/theme-translation";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
 import type { NextFooterSettings } from "@/lib/storefront-experience/document";
-import { resolveFooterHref } from "@/utils/cms-links";
+import { canonicalFooterColumns, resolveFooterHref } from "@/utils/cms-links";
 
 const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; explicitUrl?: boolean }) => {
   if (item.url?.trim() === "#") return null;
@@ -28,9 +28,11 @@ const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; exp
 export default async function FooterMenu({
   menu,
   editorial,
+  legalRedirects,
 }: {
   menu: ThemeCustomizationNode[];
   editorial?: NextFooterSettings["columns"];
+  legalRedirects?: Record<string, unknown>;
 }) {
   if (!editorial && (!menu || menu.length === 0)) return null;
 
@@ -43,9 +45,9 @@ export default async function FooterMenu({
     typeof firstTranslation?.options === "string"
       ? safeParse(firstTranslation.options)
       : firstTranslation?.options;
-  const columns = editorial ?? (
+  const columns = canonicalFooterColumns(editorial ?? (
     channels && typeof channels === "object" ? (channels as FooterColumns) : null
-  );
+  ), legalRedirects);
 
   return (
     <div className="flex justify-between gap-x-8 lg:gap-x-[50px]">

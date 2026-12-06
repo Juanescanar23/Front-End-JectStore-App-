@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { Price } from "@/components/theme/ui/Price";
 import { READ_WHATSAPP_ORDER } from "@/graphql/checkout/whatsapp-order";
 import { bagistoFetch } from "@/utils/bagisto";
 import { isWhatsAppOrderId, parseWhatsAppOrder, WHATSAPP_RECEIPT_COOKIE } from "@/utils/whatsapp-order";
@@ -18,22 +20,35 @@ export default async function WhatsAppOrderPage({ params }: { params: Promise<{ 
     query: READ_WHATSAPP_ORDER, variables: { id: orderId, receiptToken: proof }, cache: "no-store",
   }).catch(() => null) : null;
   const order = parseWhatsAppOrder(result?.body.data?.readWhatsAppOrder);
+  if (!order) notFound();
 
   return (
     <section className="mx-auto max-w-xl space-y-4 rounded-2xl border border-sf-border bg-sf-surface p-6 text-sf-content">
       <h1 className="text-2xl font-semibold">
-        {order ? order.status === "pending" ? "Pedido creado · Por confirmar" : "Pedido registrado" : "Pedido no disponible"}
+        Pedido #{order.number}
       </h1>
-      {order && <p>Pedido #{order.number}</p>}
-      {order?.whatsappUrl ? (
+      <p className="text-sf-muted">{order.status === "pending" ? "Por confirmar" : "Pedido registrado"}</p>
+      <ul className="divide-y divide-sf-border">
+        {order.items.map((item, index) => (
+          <li key={index} className="flex justify-between gap-3 py-2">
+            <span>{item.name}</span>
+            <span aria-label={`Cantidad: ${item.quantity}`}>{item.quantity}</span>
+          </li>
+        ))}
+      </ul>
+      {order.total && (
+        <div className="flex justify-between gap-3 font-semibold">
+          <span>Total</span>
+          <Price amount={order.total} currencyCode={order.currencyCode} />
+        </div>
+      )}
+      {order.whatsappUrl ? (
         <a className="inline-flex rounded-full bg-sf-action px-6 py-3 font-semibold text-sf-action-content focus-visible:outline-2 focus-visible:outline-sf-focus"
           href={order.whatsappUrl} target="_blank" rel="noopener noreferrer">
           Abrir WhatsApp
         </a>
       ) : (
-        <p className="text-sf-muted">{order
-          ? "El enlace a WhatsApp no está disponible. Puedes contactar a la tienda con el número de pedido."
-          : "No pudimos recuperar este pedido para tu sesión."}</p>
+        <p className="text-sf-muted">Puedes contactar a la tienda con el número de pedido.</p>
       )}
       <Link className="block text-sf-link underline" href="/">Volver a la tienda</Link>
     </section>

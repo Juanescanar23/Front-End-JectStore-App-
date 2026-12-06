@@ -172,6 +172,9 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "@/providers/StorefrontCurrencyProvider": { useStorefrontCurrency: () => "USD", useStorefrontMoneyLocale: () => "en-US" },
+    "@/utils/storefront-money": load("src/utils/storefront-money.ts", {}, null),
+    "@/utils/checkout-shipping": load("src/utils/checkout-shipping.ts", {}, null),
     "@components/common/form/Input": interop(inputComponent),
     "@components/theme/ui/element/Checkbox": interop(checkboxComponent),
     "./ProceedToCheckout": { ProceedToCheckout: proceedComponent },
@@ -462,6 +465,8 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
     "@/utils/hooks/useScrollTo": { useScrollTo: () => () => {} },
     "@utils/cart/normalize": { resolveCartItemImage: () => "/image/placeholder.webp" },
     "@components/theme/ui/Price": { Price: prices },
+    "@/components/checkout/ShippingAmount": { ShippingAmount: load("src/components/checkout/ShippingAmount.tsx",
+      { ...sharedReact, "@/components/theme/ui/Price": { Price: prices } }, "ShippingAmount") },
     "@heroui/accordion": { Accordion: hero.Accordion, AccordionItem: hero.AccordionItem },
     "@heroicons/react/24/outline": { ChevronLeftIcon: "svg", ChevronRightIcon: "svg" },
     "@utils/helper": { createUrl: (url) => url },
@@ -479,6 +484,8 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
   assert.match(html, /focus-visible:outline-sf-focus/);
   assert.match(html, /Resumen del pedido/);
   assert.match(html, /Producto de prueba/);
+  assert.match(html, /1 producto listo para comprar/);
+  assert.doesNotMatch(html, /FIXTURE/);
   assert.doesNotMatch(html, /mobile-heading|\bbg-white(?:\/95)?\b/);
   for (const geometry of ["fixed bottom-0 left-0 z-50", "rounded-[28px]", "lg:hidden", "hidden lg:block"]) assert.ok(html.includes(geometry), geometry);
 });

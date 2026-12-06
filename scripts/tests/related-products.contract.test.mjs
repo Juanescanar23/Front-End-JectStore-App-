@@ -81,13 +81,13 @@ test("the real ProductCard, Price, AddToCartButton and scoped provider execute",
 for (const currency of ["COP", "MXN", "ARS"]) {
   test(`related prices inherit channel ${currency}, preserving amount and formatting policy`, () => {
     const result = renderSection({ currency, products: [product()] });
-    const expected = new Intl.NumberFormat(currency === "COP" ? "en-US" : undefined, {
+    const expected = new Intl.NumberFormat(currency === "COP" ? "es-CO" : undefined, {
       style: "currency", currency, currencyDisplay: "narrowSymbol",
       ...(currency === "COP" ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
     }).format(3499000);
     assert.deepEqual(prices(result.html), [{ currency, text: expected }]);
     assert.ok(!result.html.includes('data-currency="USD"'));
-    if (currency === "COP") assert.ok(!prices(result.html)[0].text.includes(".00"));
+    if (currency === "COP") assert.equal(prices(result.html)[0].text, "$ 3.499.000");
   });
 }
 

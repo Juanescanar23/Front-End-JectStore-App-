@@ -5,7 +5,7 @@ import { ArrowLeftIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
 
 import { useAppSelector } from "@/store/hooks";
 import { resolveCartItemImage } from "@/utils/cart/normalize";
-import { DEFAULT_OPTION, NOT_IMAGE } from "@/utils/constants";
+import { NOT_IMAGE } from "@/utils/constants";
 import { createUrl, isCheckout, useAddressesFromApi } from "@/utils/helper";
 import { useCartDetail } from "@/utils/hooks/useCartDetail";
 import { EMAIL, getLocalStorage } from "@/store/local-storage";
@@ -158,11 +158,6 @@ export default function CartPage() {
                         <h2 className="line-clamp-2 text-lg font-semibold text-neutral-950">
                           {item?.node?.name}
                         </h2>
-                        {item.name !== DEFAULT_OPTION ? (
-                          <p className="mt-1 text-sm text-neutral-500">
-                            {item?.node?.sku}
-                          </p>
-                        ) : null}
                         <p className="mt-2 text-sm text-neutral-600">
                           Cantidad actual: {item?.node?.quantity}
                         </p>
@@ -222,14 +217,14 @@ export default function CartPage() {
 
               <div className="flex items-center justify-between">
                 <span>Envío</span>
-                {cartObj?.shippingAmount ? (
+                {Number(cartObj?.shippingAmount) > 0 ? (
                   <Price
                     amount={cartObj?.shippingAmount}
                     className="text-right text-base text-white"
                   />
                 ) : (
                   <span className="text-right text-sm text-white/60">
-                    Se calcula en checkout
+                    {cartObj?.selectedShippingRate && cartObj.shippingAmount != null ? "Gratis" : "Se calcula en el siguiente paso"}
                   </span>
                 )}
               </div>

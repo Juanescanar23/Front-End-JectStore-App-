@@ -67,6 +67,7 @@ export type StorefrontExperience = {
   editor_preview?: boolean;
   continuity_advanced_from?: number | null;
   legal_redirect?: string | null;
+  legal_redirects?: Record<string, unknown>;
   social_links?: StorefrontSocialLinks;
 };
 

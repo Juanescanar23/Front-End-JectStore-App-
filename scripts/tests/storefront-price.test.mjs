@@ -62,7 +62,7 @@ function priceMarkup({ amount = "3499000.00", currencyCode = "COP", locale = "en
 }
 
 test("actual Price renders COP without decimals, with grouping, zero and negative amounts intact", () => {
-  for (const [amount, expected] of [["3499000.00", "$3,499,000"], ["0", "$0"], ["1000", "$1,000"], ["-1234.00", "-$1,234"], ["1234.56", "$1,235"]]) {
+  for (const [amount, expected] of [["3499000.00", "$ 3.499.000"], ["0", "$ 0"], ["1000", "$ 1.000"], ["-1234.00", "-$ 1.234"], ["1234.56", "$ 1.235"]]) {
     const html = priceMarkup({ amount });
     assert.equal(text(html), expected);
     assert.match(html, /class="existing-price-class"/);
@@ -99,7 +99,7 @@ test("COP SSR and client-equivalent initial renders agree even when their defaul
   const server = priceMarkup({ locale: "en-US", amount: "3499000.00" });
   const clientEquivalent = priceMarkup({ locale: "de-DE", amount: "3499000.00" });
   assert.equal(server, clientEquivalent);
-  assert.equal(text(clientEquivalent), "$3,499,000");
+  assert.equal(text(clientEquivalent), "$ 3.499.000");
 });
 
 test("actual provider supplies the channel unit, explicit currency wins, and explicit unknown never inherits", () => {
@@ -107,7 +107,7 @@ test("actual provider supplies the channel unit, explicit currency wins, and exp
   const { Price } = load(priceFile);
   const { StorefrontCurrencyProvider } = load(providerFile);
   const render = (currencyCode) => renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { currencyCode: "COP" }, React.createElement(Price, { amount: "1234.50", currencyCode })));
-  assert.equal(text(render(undefined)), "$1,235");
+  assert.equal(text(render(undefined)), "$ 1.235");
   assert.equal(text(render("MXN")), baseline("1234.50", "MXN"));
   assert.equal(text(render("USD")), baseline("1234.50", "USD"));
   for (const currencyCode of [null, "", "not-a-currency"]) {
@@ -226,9 +226,9 @@ for (const [file, props] of [
       const prices = [...html.matchAll(/<p\b[^>]*data-currency="([^"]+)"[^>]*>(.*?)<\/p>/g)];
       assert.ok(prices.length >= 3, `${file} renders all native summary prices`);
       assert.ok(prices.every((entry) => entry[1] === currencyCode));
-      const expectedItem = currencyCode === "COP" ? "$3,499,000" : baseline("3499000.00", currencyCode);
+      const expectedItem = currencyCode === "COP" ? "$ 3.499.000" : baseline("3499000.00", currencyCode);
       assert.ok(prices.some((entry) => text(entry[2]) === expectedItem), "Actual formatted item text, not only a currency attribute");
-      const expectedTotal = currencyCode === "COP" ? "$3,699,000" : baseline(cart.grandTotal, currencyCode);
+      const expectedTotal = currencyCode === "COP" ? "$ 3.699.000" : baseline(cart.grandTotal, currencyCode);
       assert.ok(prices.some((entry) => text(entry[2]) === expectedTotal), "The supplied total keeps the same actual currency and value");
       assert.equal(JSON.stringify(cart), original, "No totals/items/IDs changed while rendering");
     }
@@ -274,7 +274,7 @@ test("catalog cards inherit the tenant only when product currency is absent, and
   const { StorefrontCurrencyProvider } = load(providerFile);
   const product = { id: "9", name: "Producto", urlKey: "local", type: "simple", price: "3499000.00", isSaleable: true };
   const render = (priceHtml) => renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { currencyCode: "COP" }, React.createElement(Products, { products: [{ ...product, priceHtml }] })));
-  assert.match(render(undefined), />\$3,499,000<\/p>/);
+  assert.match(render(undefined), />\$ 3\.499\.000<\/p>/);
   assert.match(render({ currencyCode: "MXN" }), />\$3,499,000\.00<\/p>/);
   const helper = sourceLoader({ mocks: { "./constants": { BASE_URL: "" }, "@utils/useAddress": { useAddress() {} } } })("src/utils/helper.ts");
   assert.equal(helper.safeCurrencyCode(product), undefined, "PDP must not invent USD before Price receives channel context");
@@ -291,7 +291,7 @@ test("historical COD orders use their explicit currency only, never the current 
     const { StorefrontCurrencyProvider } = load(providerFile);
     const html = renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { currencyCode: "COP" }, React.createElement(Orders)));
     if (currency_code == null) { assert.doesNotMatch(html, /data-currency=/); assert.equal((text(html).match(/—/g) || []).length, 4); }
-    else assert.ok(html.includes(currency_code === "COP" ? "$3,499,000" : "$3,499,000.00"));
+    else assert.ok(html.includes(currency_code === "COP" ? "$ 3.499.000" : "$3,499,000.00"));
     assert.equal(JSON.stringify(order), before);
   }
 });

@@ -1,9 +1,22 @@
-export type CheckoutCountry = { code: string; name: string };
+export type CheckoutCountry = { code: string; name: string; postcodeRequired?: boolean };
 export type CheckoutRegion = { code: string; name: string };
 export type CheckoutLocations = {
   countries: CheckoutCountry[];
   states: Record<string, CheckoutRegion[]>;
+  storeCountry?: string;
 };
+
+export const CHECKOUT_ADDRESS_MAX_LENGTH = 120;
+
+export function isValidCheckoutAddress(value: string): boolean {
+  const address = value.trim();
+  return address.length > 0 && Array.from(address).length <= CHECKOUT_ADDRESS_MAX_LENGTH
+    && !/[^\p{L}\p{M}\p{N}\p{Zs}#.,/°º'()\-]/u.test(address);
+}
+
+export function checkoutPostcodeRequired(country: string, locations: CheckoutLocations): boolean {
+  return locations.countries.find((entry) => entry.code === country)?.postcodeRequired ?? country !== "CO";
+}
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -53,14 +66,16 @@ export function isCheckoutAddressSaveSuccessful(value: unknown): boolean {
 /** Only the canonical public REST shapes; no tenant/currency-based guesses or first-country fallback. */
 export function parseCheckoutLocations(countryPayload: unknown, statePayload: unknown): CheckoutLocations {
   const countryRows = record(countryPayload).data;
+  const names = new Intl.DisplayNames(["es"], { type: "region", fallback: "none" });
   const countries: CheckoutCountry[] = [];
   const known = new Set<string>();
   for (const value of Array.isArray(countryRows) ? countryRows : []) {
     const row = record(value);
     const code = checkoutCountryCode(row.code);
-    const name = typeof row.name === "string" ? row.name.trim() : "";
+    const sourceName = typeof row.name === "string" ? row.name.trim() : "";
+    const name = (code && names.of(code)) || sourceName;
     if (code && name && name.length <= 200 && !known.has(code)) {
-      countries.push({ code, name });
+      countries.push({ code, name, ...(typeof row.postcode_required === "boolean" ? { postcodeRequired: row.postcode_required } : {}) });
       known.add(code);
     }
   }
@@ -81,7 +96,8 @@ export function parseCheckoutLocations(countryPayload: unknown, statePayload: un
       }
     }
   }
-  return { countries, states };
+  const storeCountry = checkoutCountryCode(record(countryPayload).store_country);
+  return { countries, states, ...(known.has(storeCountry) ? { storeCountry } : {}) };
 }
 
 const comparableRegion = (value: string): string =>

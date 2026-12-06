@@ -9,7 +9,6 @@ import {
 } from "@heroui/drawer";
 import { useDisclosure } from "@heroui/react";
 import { ShoppingCartIcon } from "@heroicons/react/24/outline";
-import { DEFAULT_OPTION } from "@/utils/constants";
 import { useAppSelector } from "@/store/hooks";
 import OpenCart from "./OpenCart";
 import { Price } from "../theme/ui/Price";
@@ -175,11 +174,6 @@ export default function CartModal({
                                         <span className="line-clamp-1 font-outfit text-base font-medium">
                                           {item?.node?.name}
                                         </span>
-                                        {item.name !== DEFAULT_OPTION ? (
-                                          <p className="text-sm lowercase line-clamp-1 text-black dark:text-neutral-400">
-                                            {item?.node?.sku}
-                                          </p>
-                                        ) : null}
                                       </div>
                                     </Link>
 
@@ -342,11 +336,6 @@ export default function CartModal({
                                         <span className="line-clamp-1 font-outfit text-base font-medium">
                                           {item?.node?.name}
                                         </span>
-                                        {item.name !== DEFAULT_OPTION ? (
-                                          <p className="text-sm lowercase line-clamp-1 text-black dark:text-neutral-400">
-                                            {item?.node?.sku}
-                                          </p>
-                                        ) : null}
                                       </div>
                                     </Link>
 

@@ -170,3 +170,16 @@ test("CMS date handles missing or impossible metadata without inventing a date o
   assert.equal(cmsUpdatedAt("2026-11-05T00:00:00Z", "invalid locale!").label, "Última actualización");
   assert.equal(cmsUpdatedAt("2026-11-04T19:00:00-05:00", "es").dateTime, "2026-11-04");
 });
+
+test("the footer collapses only aliases the current tenant serves as permanent redirects", () => {
+  const { canonicalFooterColumns } = load("src/utils/cms-links.ts");
+  const columns = {
+    column_1: [{ url: "/terms-of-use" }, { url: "/page/terms-conditions" }],
+    column_2: [{ url: "/page/return-policy" }, { url: "/page/refund-policy" }],
+  };
+  assert.deepEqual(canonicalFooterColumns(columns, { "terms-of-use": "terms-conditions" }), {
+    column_1: [{ url: "/page/terms-conditions" }],
+    column_2: columns.column_2,
+    column_3: [],
+  });
+});
