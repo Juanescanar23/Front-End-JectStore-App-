@@ -49,6 +49,7 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/sitemap.xml") {
       forwarded.delete("cookie");
       forwarded.delete("authorization");
+      forwarded.set("x-jectstore-native-host", authority);
       return NextResponse.rewrite(nativeDestination("/sitemap.xml", ""), { request: { headers: forwarded } });
     }
     if (/^\/(?:composer|package)\.json$/.test(pathname)) return new NextResponse(null, { status: 404 });

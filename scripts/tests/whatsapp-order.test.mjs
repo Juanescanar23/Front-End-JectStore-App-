@@ -143,3 +143,26 @@ test("payment methods offer WhatsApp only when Laravel enables it for the curren
   }
   assert.deepEqual(calls, ["payment-methods", "availability", "payment-methods", "availability", "payment-methods", "availability"]);
 });
+
+test("sitemap restores only the verified tenant host for the native ingress", async t => {
+  const previous = process.env.STOREFRONT_NATIVE_ORIGIN;
+  process.env.STOREFRONT_NATIVE_ORIGIN = "http://127.0.0.1:9000";
+  t.after(() => {
+    if (previous === undefined) delete process.env.STOREFRONT_NATIVE_ORIGIN;
+    else process.env.STOREFRONT_NATIVE_ORIGIN = previous;
+  });
+  const { NextRequest } = await import("next/server.js");
+  const { proxy } = loader()("src/proxy.ts");
+  const res = await proxy(new NextRequest("https://shop.example.test/sitemap.xml", {
+    headers: {
+      host: "shop.example.test",
+      "x-jectstore-native-host": "another.example.test",
+      cookie: "session=arbitrary-value",
+      authorization: "Bearer arbitrary-value",
+    },
+  }));
+  assert.equal(res.headers.get("x-middleware-rewrite"), "http://127.0.0.1:9000/sitemap.xml");
+  assert.equal(res.headers.get("x-middleware-request-x-jectstore-native-host"), "shop.example.test");
+  assert.equal(res.headers.get("x-middleware-request-cookie"), null);
+  assert.equal(res.headers.get("x-middleware-request-authorization"), null);
+});
