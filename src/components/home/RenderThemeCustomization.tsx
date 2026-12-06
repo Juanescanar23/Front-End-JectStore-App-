@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { safeParse } from "@utils/helper";
 import { ThemeCustomizationResponse } from "@/types/theme/theme-customization";
 import ImageCarousel from "./ImageCarousel";
-import ProductCarousel, { seededCarousel, type CarouselOptions } from "./ProductCarousel";
+import ProductCarousel, { seededCarousel, type CarouselOptions, type CarouselSource } from "./ProductCarousel";
 import CategoryCarousel from "./CategoryCarousel";
 import { MobileSearchBar } from "@components/layout/navbar/MobileSearch";
 import { CategoryCarouselSkeleton } from "@components/common/skeleton/CategoryCarouselSkeleton";
@@ -34,13 +34,7 @@ const RenderThemeCustomization = async ({
         (a.sortOrder || 0) - (b.sortOrder || 0)
     );
 
-    const defaultNew = sortedThemes.filter(node => node.type === "product_carousel" && isEnabled(node.status))
-        .map((node): CarouselOptions | undefined => {
-            const translation = pickTranslationByLocale(node.translations, localeCode);
-            const settings = safeParse<CarouselOptions>(translation?.options as string);
-            return settings ? { ...settings, title: node.name ?? undefined } : undefined;
-        })
-        .find((settings): settings is CarouselOptions => Boolean(settings && seededCarousel(settings, "new")));
+    const priorSeeded: CarouselSource[] = [];
 
     return (
         <>
@@ -70,16 +64,11 @@ const RenderThemeCustomization = async ({
                             const limit = limitSetting ? parseInt(String(limitSetting), 10) : undefined;
                             const itemCount = limit || (productCarouselIndex === 1 ? 3 : 4);
                             const sortOrder = typeof node?.sortOrder === "number" ? node.sortOrder : undefined;
-                            return (
-                                <ProductCarousel
-                                    key={node.id}
-                                    currency={currency}
-                                    options={opts}
-                                    excludeFrom={seededCarousel(opts, "featured") ? defaultNew : undefined}
-                                    itemCount={itemCount}
-                                    sortOrder={productCarouselIndex === 1 ? 2 : sortOrder}
-                                />
-                            );
+                            const source: CarouselSource = { options: opts, itemCount, sortOrder: productCarouselIndex === 1 ? 2 : sortOrder };
+                            const seeded = seededCarousel(opts);
+                            const excludeFrom = seeded ? [...priorSeeded] : undefined;
+                            if (seeded) priorSeeded.push(source);
+                            return <ProductCarousel key={node.id} {...source} excludeFrom={excludeFrom} currency={currency} />;
                         }
                         case "category_carousel":
                             return (

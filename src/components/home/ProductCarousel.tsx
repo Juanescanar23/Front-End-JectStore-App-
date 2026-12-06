@@ -17,28 +17,34 @@ export type CarouselOptions = {
     filters: Record<string, unknown> | Array<{ key: string; value?: unknown }>;
 };
 
-interface ProductCarouselProps {
+export type CarouselSource = {
     options: CarouselOptions;
-    excludeFrom?: CarouselOptions;
     itemCount?: number;
     sortOrder?: number;
     layout?: "three-item" | "grid";
+};
+
+interface ProductCarouselProps extends CarouselSource {
+    excludeFrom?: CarouselSource[];
     currency?: string;
 }
 
 const seededTitles = new Map([
     ["nuevos productos", "Nuevos productos"],
     ["colecciones destacadas", "Colecciones destacadas"],
+    ["todos los productos", "Todos los productos"],
     ["new products", "New products"],
     ["featured collections", "Featured collections"],
+    ["all products", "All products"],
 ]);
 
-export function seededCarousel(options: CarouselOptions, kind: "new" | "featured"): boolean {
-    const title = options.title?.trim().toLowerCase();
-    const names = kind === "new" ? ["nuevos productos", "new products"] : ["colecciones destacadas", "featured collections"];
+export function seededCarousel(options: CarouselOptions): boolean {
+    const title = options.title?.trim().toLowerCase() ?? "";
     const filters = normalizeCarouselFilters(options.filters);
-    return Boolean(title && names.includes(title) && String(filters[kind]) === "1"
-        && !filters.category_id && !options.description?.trim());
+    if (!seededTitles.has(title) || filters.category_id || options.description?.trim()) return false;
+    if (["nuevos productos", "new products"].includes(title)) return String(filters.new) === "1";
+    if (["colecciones destacadas", "featured collections"].includes(title)) return String(filters.featured) === "1";
+    return !filters.new && !filters.featured;
 }
 
 const queryCarouselProducts = cache(async (serializedInput: string) => {
@@ -72,18 +78,26 @@ function loadCarouselProducts(filters: CarouselOptions["filters"], itemCount: nu
     return queryCarouselProducts(JSON.stringify(input));
 }
 
-const ProductCarousel: FC<ProductCarouselProps> = async ({ options, excludeFrom, itemCount = 4, sortOrder, layout, currency }) => {
+const usesThreeItemGrid = (source: Pick<CarouselSource, "layout" | "sortOrder">, count: number) =>
+    (source.layout === "three-item" || !source.layout && source.sortOrder === 2) && count >= 3;
+
+const ProductCarousel: FC<ProductCarouselProps> = async ({ options, excludeFrom = [], itemCount = 4, sortOrder, layout, currency }) => {
     const { filters } = options;
     const title = seededTitles.get(options.title?.trim().toLowerCase() ?? "") ?? options.title;
     let currencyCode = currency;
     let products: Array<ComponentProps<typeof ThreeItemGrid>["products"][number] & { sku: string }>;
 
     try {
-        const [current, repeated] = await Promise.all([
+        const [current, ...previous] = await Promise.all([
             loadCarouselProducts(filters, itemCount, layout),
-            excludeFrom ? loadCarouselProducts(excludeFrom.filters, itemCount, layout) : [],
+            ...excludeFrom.map(source => loadCarouselProducts(source.options.filters, source.itemCount ?? 4, source.layout)),
         ]);
-        const existing = new Set(repeated.map(product => product.id));
+        const existing = new Set<string>();
+        previous.forEach((items, index) => {
+            const remaining = items.filter(product => !existing.has(product.id));
+            const visible = usesThreeItemGrid(excludeFrom[index], remaining.length) ? remaining.slice(0, 3) : remaining;
+            visible.forEach(product => existing.add(product.id));
+        });
         products = current
           .filter(product => !existing.has(product.id))
           .map((product) => ({
@@ -117,7 +131,7 @@ const ProductCarousel: FC<ProductCarouselProps> = async ({ options, excludeFrom,
         }
 
         const description = options.description ?? "";
-        if ((layout === "three-item" || !layout && sortOrder === 2) && products.length >= 3) {
+        if (usesThreeItemGrid({ layout, sortOrder }, products.length)) {
             return (
                 <ThreeItemGrid
                     title={title || "Productos"}

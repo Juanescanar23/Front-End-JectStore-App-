@@ -937,6 +937,26 @@ test("actual product layouts pass authoritative currency unchanged on desktop an
   }
 });
 
+test("seeded carousels repeat only the products that were actually shown in a preceding section", async () => {
+  const products = [1, 2, 3, 4].map(id => ({ id: String(id), sku: `sku-${id}`, urlKey: `p-${id}` }));
+  const { default: Carousel, seededCarousel } = loadSource("src/components/home/ProductCarousel.tsx", {
+    "@/graphql/catelog/queries/Product": { GET_PRODUCTS: "fixture-products" },
+    "@/utils/server/storefront-currency": { getStorefrontCurrencyCode: async () => "USD" },
+    "./ThreeItemGrid": { ThreeItemGrid: "three" },
+    "./ProductCarouselTheme": { default: "grid", __esModule: true },
+    "../../lib/graphql-fetch": { graphqlRequest: async (_query, { input }) => ({
+      products: { data: input.some(item => item.key === "featured") ? [products[3]] : products },
+    }) },
+  });
+  const recent = { options: { title: "Nuevos productos", description: "", filters: { new: 1 } }, layout: "three-item" };
+  const featured = { options: { title: "Colecciones destacadas", description: "", filters: { featured: 1 } }, layout: "grid" };
+  const all = { options: { title: "Todos los Productos", description: "", filters: {} }, layout: "grid" };
+  assert.ok([recent, featured, all].every(source => seededCarousel(source.options)));
+  assert.equal(seededCarousel({ ...featured.options, description: "Selección de la tienda" }), false);
+  assert.deepEqual((await Carousel({ ...featured, excludeFrom: [recent], currency: "USD" })).props.products.map(({ id }) => id), ["4"]);
+  assert.equal(await Carousel({ ...all, excludeFrom: [recent, featured], currency: "USD" }), null);
+});
+
 test("carousel preserves catalog salability through both actual product-card CTAs", async () => {
   const products = [true, false, null, undefined].map((isSaleable, index) => ({
     id: String(index + 1), sku: `sku${index}`, name: `Product ${index}`, urlKey: `product-${index}`,
