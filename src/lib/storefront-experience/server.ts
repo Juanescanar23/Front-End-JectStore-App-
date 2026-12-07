@@ -15,6 +15,7 @@ export const getStorefrontExperience = cache(async () => {
   const host = canonicalExperienceHost(incoming.get("host"));
   if (!experiencesEnabledForHost(host)) return null;
   const selection = incoming.get(EXPERIENCE_REQUEST_HEADER);
+  if (!selection && usesNextCheckoutForStagingQa(host)) return null;
   const pin = decodeExperiencePin(selection, host);
   if (!pin || pin.mode !== "request" || !selection) throw new StorefrontExperienceError("missing-request-selection");
   const experience = takeExperience(incoming.get(EXPERIENCE_CONTEXT_HEADER), host, selection)

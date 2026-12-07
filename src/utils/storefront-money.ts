@@ -5,7 +5,7 @@ export function normalizeCurrencyCode(value: unknown): string | null {
   return /^[A-Z]{3}$/.test(code) ? code : null;
 }
 
-const DOLLAR_REGIONS = new Set(["US", "EC", "PA", "SV", "PR"]);
+const DOLLAR_REGIONS = new Set(["US", "EC", "PA", "SV", "GT", "PR"]);
 
 export function storefrontMoneyLocale(value: unknown): string | undefined {
   if (typeof value !== "string" || !/^[a-z]{2,3}(?:-[a-z]{2,8}){0,2}$/i.test(value)) return undefined;

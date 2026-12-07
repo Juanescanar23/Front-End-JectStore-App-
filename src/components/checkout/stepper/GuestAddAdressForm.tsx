@@ -3,15 +3,17 @@ import { FC, useState, useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AddressDataTypes } from "@/types/types";
 import { EMAIL, getLocalStorage } from "@/store/local-storage";
-import { IS_VALID_PHONE, IS_VALID_INPUT } from "@/utils/constants";
+import { IS_VALID_INPUT } from "@/utils/constants";
 import { isObject } from "@/utils/type-guards";
 import { useCheckout } from "@utils/hooks/useCheckout";
 import InputText from "@components/common/form/Input";
 import { ProceedToCheckout } from "./ProceedToCheckout";
 import CheckBox from "@components/theme/ui/element/Checkbox";
 import { useDispatch } from "react-redux";
+import { useStorefrontMoneyLocale } from "@/providers/StorefrontCurrencyProvider";
+import { storefrontMarket } from "@/utils/storefront-market";
 import { setCheckoutAddresses } from "@/store/slices/cart-slice";
-import { CHECKOUT_ADDRESS_MAX_LENGTH, checkoutCountryCode, checkoutLocationAfterCountryChange, checkoutLocationError, checkoutLocationForReset, checkoutPostcodeRequired, checkoutRegionCode, isCheckoutAddressSaveSuccessful, isValidCheckoutAddress, isValidCheckoutCity, normalizeCheckoutCity, type CheckoutLocations } from "@/utils/checkout-address-location";
+import { CHECKOUT_ADDRESS_MAX_LENGTH, CHECKOUT_PHONE, CHECKOUT_POSTCODE, checkoutCountryCode, checkoutLocationAfterCountryChange, checkoutLocationError, checkoutLocationForReset, checkoutPostcodeRequired, checkoutRegionCode, isCheckoutAddressSaveSuccessful, isValidCheckoutAddress, isValidCheckoutCity, normalizeCheckoutCity, type CheckoutLocations } from "@/utils/checkout-address-location";
 
 
 export const GuestAddAdressForm: FC<{
@@ -30,6 +32,9 @@ export const GuestAddAdressForm: FC<{
   const [locationsLoading, setLocationsLoading] = useState(true);
   const [locationsError, setLocationsError] = useState(false);
   const [locationAttempt, setLocationAttempt] = useState(0);
+  const moneyLocale = useStorefrontMoneyLocale();
+  const storeCountry = locations.storeCountry ?? moneyLocale?.split("-").at(-1);
+  const callingCode = storefrontMarket(storeCountry)?.callingCode ?? "";
 
   const {
     register,
@@ -54,7 +59,7 @@ export const GuestAddAdressForm: FC<{
         state: billingAddress?.state || "",
         city: billingAddress?.city || "",
         postcode: billingAddress?.postcode || "",
-        phone: billingAddress?.phone || "",
+        phone: billingAddress?.phone || callingCode,
       },
       shipping: {
         email: shippingAddress?.email ?? email ?? "",
@@ -66,11 +71,19 @@ export const GuestAddAdressForm: FC<{
         state: shippingAddress?.state || "",
         city: shippingAddress?.city || "",
         postcode: shippingAddress?.postcode || "",
-        phone: shippingAddress?.phone || "",
+        phone: shippingAddress?.phone || callingCode,
       },
       useForShipping: true,
     },
   });
+
+  useEffect(() => {
+    if (!callingCode) return;
+    for (const field of ["billing.phone", "shipping.phone"] as const) {
+      const status = getFieldState(field);
+      if (!getValues(field) && !status.isDirty && !status.isTouched) setValue(field, callingCode);
+    }
+  }, [callingCode, getFieldState, getValues, setValue]);
 
   const billingCountry = useWatch({ control, name: "billing.country" });
   const shippingCountry = useWatch({ control, name: "shipping.country" });
@@ -131,7 +144,7 @@ export const GuestAddAdressForm: FC<{
           state: billingLocation.state,
           city: initialBilling?.city || "",
           postcode: initialBilling?.postcode || "",
-          phone: initialBilling?.phone || "",
+          phone: initialBilling?.phone || callingCode,
         },
         shipping: {
           email: initialShipping?.email ?? email ?? "",
@@ -143,12 +156,12 @@ export const GuestAddAdressForm: FC<{
           state: shippingLocation.state,
           city: initialShipping?.city || "",
           postcode: initialShipping?.postcode || "",
-          phone: initialShipping?.phone || "",
+          phone: initialShipping?.phone || callingCode,
         },
         useForShipping: true,
       }, { keepDirtyValues: true });
     }
-  }, [initialBilling, initialShipping, reset, email, getValues, getFieldState]);
+  }, [initialBilling, initialShipping, reset, email, getValues, getFieldState, callingCode]);
 
   const { isLoadingToSave, saveCheckoutAddress } = useCheckout();
 
@@ -501,7 +514,7 @@ export const GuestAddAdressForm: FC<{
           {...register("billing.postcode", {
             required: billingPostcodeRequired && "El código postal es obligatorio",
             pattern: {
-              value: IS_VALID_INPUT,
+              value: CHECKOUT_POSTCODE,
               message: "Código postal inválido",
             },
           })}
@@ -516,7 +529,7 @@ export const GuestAddAdressForm: FC<{
           {...register("billing.phone", {
             required: "El teléfono es obligatorio",
             pattern: {
-              value: IS_VALID_PHONE,
+              value: CHECKOUT_PHONE,
               message: "Ingresa un número de teléfono válido",
             },
           })}
@@ -615,7 +628,7 @@ export const GuestAddAdressForm: FC<{
             {...register("shipping.postcode", {
               required: shippingPostcodeRequired && "El código postal es obligatorio",
               pattern: {
-                value: IS_VALID_INPUT,
+                value: CHECKOUT_POSTCODE,
                 message: "Código postal inválido",
               },
             })}
@@ -630,7 +643,7 @@ export const GuestAddAdressForm: FC<{
             {...register("shipping.phone", {
               required: "El teléfono es obligatorio",
               pattern: {
-                value: IS_VALID_PHONE,
+                value: CHECKOUT_PHONE,
                 message: "Ingresa un número de teléfono válido",
               },
             })}

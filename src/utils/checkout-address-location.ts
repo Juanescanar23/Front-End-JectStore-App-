@@ -1,3 +1,5 @@
+import { storefrontMarket } from "./storefront-market";
+
 export type CheckoutCountry = { code: string; name: string; postcodeRequired?: boolean };
 export type CheckoutRegion = { code: string; name: string };
 export type CheckoutLocations = {
@@ -11,12 +13,18 @@ export const CHECKOUT_ADDRESS_MAX_LENGTH = 120;
 export function isValidCheckoutAddress(value: string): boolean {
   const address = value.trim();
   return address.length > 0 && Array.from(address).length <= CHECKOUT_ADDRESS_MAX_LENGTH
-    && !/[^\p{L}\p{M}\p{N}\p{Zs}#.,/°º'()\-]/u.test(address);
+    && !/[^\p{L}\p{M}\p{N}\p{Zs}#.,/°º'()+&:;\-]/u.test(address);
 }
 
 export function checkoutPostcodeRequired(country: string, locations: CheckoutLocations): boolean {
-  return locations.countries.find((entry) => entry.code === country)?.postcodeRequired ?? country !== "CO";
+  const code = checkoutCountryCode(country);
+  return storefrontMarket(code)?.postcodeRequired
+    ?? locations.countries.find((entry) => entry.code === code)?.postcodeRequired
+    ?? true;
 }
+
+export const CHECKOUT_POSTCODE = /^[a-zA-Z0-9](?:[a-zA-Z0-9 -]*[a-zA-Z0-9])?$(?![\s\S])/;
+export const CHECKOUT_PHONE = /^\+?[0-9]{7,15}$(?![\s\S])/;
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)

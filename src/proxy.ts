@@ -14,7 +14,7 @@ import {
   nativeDestination, pinForExperience, requestPinForExperience, PIN_MAX_AGE, PREVIEW_PATH,
   PREVIEW_QUERY_HEADER, runtimeSigningKey, safeRequestHeaders,
   PUBLISHED_PREVIEW_PATHS, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
-  StorefrontClosedError, StorefrontExperienceError, validatePreviewQuery, validatePublishedPreviewQuery, type ExperiencePin,
+  StorefrontClosedError, StorefrontExperienceError, usesNextCheckoutForStagingQa, validatePreviewQuery, validatePublishedPreviewQuery, type ExperiencePin,
 } from "@/lib/storefront-experience/runtime";
 
 function unavailable(error: unknown) {
@@ -146,7 +146,8 @@ export async function proxy(request: NextRequest) {
       forwarded.set("x-jectstore-experience-channel", String(experience.channel.id));
       forwarded.set("x-jectstore-experience-revision", String(experience.published_revision_id ?? 0));
       // The receipt for orders handed off by Next is always rendered here.
-      const useNative = contactPath || (experience.engine === "visual" && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
+      const stagedCheckout = experience.engine === "visual" && usesNextCheckoutForStagingQa(host);
+      const useNative = contactPath || (experience.engine === "visual" && !stagedCheckout && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
       if (useNative) {
         // Native published previews keep the authenticated panel's fetch
         // marker after removing all incoming internal headers.
@@ -158,6 +159,8 @@ export async function proxy(request: NextRequest) {
         // Laravel's published-theme resolver validates this exact request release.
         forwarded.set("x-jectstore-experience-pin", encodeExperiencePin(requestPinForExperience(experience, host), signingKey));
         response = NextResponse.rewrite(nativeDestination(pathname, request.nextUrl.search), { request: { headers: forwarded } });
+      } else if (stagedCheckout) {
+        response = NextResponse.next({ request: { headers: forwarded } });
       } else {
         const requestPin = encodeExperiencePin(requestPinForExperience(experience, host), signingKey);
         forwarded.set(EXPERIENCE_REQUEST_HEADER, requestPin);

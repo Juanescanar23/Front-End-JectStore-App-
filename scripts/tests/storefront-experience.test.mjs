@@ -1123,3 +1123,24 @@ test("native preview inspection accepts only its exact parent and nonce and neve
   dispose(); assert.equal(events.size, 0); assert.equal(frames.pending, 0);
   frames.flush(); assert.equal(notifications.length, 4);
 });
+
+test("staging checkout override accepts only one registered style of QA hostname", (t) => {
+  const central = process.env.NEXT_PUBLIC_LANDLORD_HOST;
+  const selected = process.env.STOREFRONT_STAGING_QA_NEXT_HOST;
+  t.after(() => {
+    if (central === undefined) delete process.env.NEXT_PUBLIC_LANDLORD_HOST;
+    else process.env.NEXT_PUBLIC_LANDLORD_HOST = central;
+    if (selected === undefined) delete process.env.STOREFRONT_STAGING_QA_NEXT_HOST;
+    else process.env.STOREFRONT_STAGING_QA_NEXT_HOST = selected;
+  });
+  const qa = "qa-synthetic-fixture.staging.jectstore.com";
+  process.env.NEXT_PUBLIC_LANDLORD_HOST = "staging.jectstore.com";
+  process.env.STOREFRONT_STAGING_QA_NEXT_HOST = qa;
+  assert.equal(runtime.usesNextCheckoutForStagingQa(qa), true);
+  assert.equal(runtime.usesNextCheckoutForStagingQa("qa-other-fixture.staging.jectstore.com"), false);
+  process.env.STOREFRONT_STAGING_QA_NEXT_HOST = "shop.example.test";
+  assert.equal(runtime.usesNextCheckoutForStagingQa("shop.example.test"), false);
+  process.env.NEXT_PUBLIC_LANDLORD_HOST = "app.example.test";
+  process.env.STOREFRONT_STAGING_QA_NEXT_HOST = qa;
+  assert.equal(runtime.usesNextCheckoutForStagingQa(qa), false);
+});

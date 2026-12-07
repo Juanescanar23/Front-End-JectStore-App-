@@ -8,12 +8,20 @@ async function registerTests() {
   ]);
 
   const source = (path) => readFileSync(join(__dirname, path), "utf8");
-  const { outputText } = ts.transpileModule(source("../../src/utils/checkout-address-location.ts"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  function load(path, dependencies = {}) {
+    const { outputText } = ts.transpileModule(source(path), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    const loaded = {};
+    new Function("exports", "require", outputText)(loaded, (id) => {
+      assert.ok(Object.hasOwn(dependencies, id), `Unexpected dependency ${id}`);
+      return dependencies[id];
+    });
+    return loaded;
+  }
+  const { isValidCheckoutCity, normalizeCheckoutCity } = load("../../src/utils/checkout-address-location.ts", {
+    "./storefront-market": load("../../src/utils/storefront-market.ts"),
   });
-  const loaded = {};
-  new Function("exports", outputText)(loaded);
-  const { isValidCheckoutCity, normalizeCheckoutCity } = loaded;
 
   test("international city names accept composed and decomposed spelling and normal separators", () => {
     for (const name of ["Bogotá", "Bogotá, D.C.", "São Paulo", "Ciudad de México", "L'Île-Perrot",

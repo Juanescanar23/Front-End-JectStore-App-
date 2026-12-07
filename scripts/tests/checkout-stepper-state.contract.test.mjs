@@ -31,7 +31,8 @@ function load(file, dependencies = {}) {
   });
   return fixture.exports;
 }
-const helpers = load("src/utils/checkout-address-location.ts");
+const market = load("src/utils/storefront-market.ts");
+const helpers = load("src/utils/checkout-address-location.ts", { "./storefront-market": market });
 const guest = load("src/components/checkout/stepper/GuestAddAdressForm.tsx", {
   react: { useState: (value) => [value, () => {}], useEffect() {} },
   "react-hook-form": {
@@ -48,6 +49,8 @@ const guest = load("src/components/checkout/stepper/GuestAddAdressForm.tsx", {
   "react-redux": { useDispatch: () => () => {} },
   "@/store/slices/cart-slice": { setCheckoutAddresses: (value) => value },
   "@/utils/checkout-address-location": helpers,
+    "@/providers/StorefrontCurrencyProvider": { useStorefrontMoneyLocale: () => undefined },
+    "@/utils/storefront-market": market,
 }).GuestAddAdressForm;
 const stepper = load("src/components/checkout/stepper/index.tsx", {
   react: { useMemo: (callback) => callback() },

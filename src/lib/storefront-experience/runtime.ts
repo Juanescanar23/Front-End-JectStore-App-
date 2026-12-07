@@ -160,6 +160,13 @@ export function experiencesEnabledForHost(host: string): boolean {
   });
 }
 
+/** Staging's operator can select one disposable shop for Next checkout QA. */
+export function usesNextCheckoutForStagingQa(host: string): boolean {
+  if (process.env.NEXT_PUBLIC_LANDLORD_HOST !== "staging.jectstore.com") return false;
+  const selected = process.env.STOREFRONT_STAGING_QA_NEXT_HOST;
+  return selected === host && /^qa-[a-z0-9-]+\.staging\.jectstore\.com$/.test(host);
+}
+
 /** Host is supplied by the trusted ingress, never by public forwarded headers. */
 export function canonicalExperienceHost(value: string | null): string {
   if (!value || /[\s,@/?#\\]/.test(value)) throw new StorefrontExperienceError("host", 400);
