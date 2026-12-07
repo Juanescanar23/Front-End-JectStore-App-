@@ -148,7 +148,8 @@ const proceedComponent = load("src/components/checkout/stepper/ProceedToCheckout
   "react-dom": { useFormStatus: () => ({ pending: false }) },
   "@components/common/icons/LoadingDots": { default: "span", __esModule: true },
 }, "ProceedToCheckout");
-const locationHelpers = load("src/utils/checkout-address-location.ts", {}, null);
+const market = load("src/utils/storefront-market.ts", {}, null);
+const locationHelpers = load("src/utils/checkout-address-location.ts", { "./storefront-market": market }, null);
 const address = { firstName: "Nombre de prueba", lastName: "Apellido", companyName: "Empresa de prueba", email: "qa@example.invalid", address: "Dirección de prueba", city: "Bogotá", state: "DC", country: "CO", postcode: "110111", phone: "2025550143" };
 const interop = (component) => ({ default: component, __esModule: true });
 
@@ -169,6 +170,8 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "@/providers/StorefrontCurrencyProvider": { useStorefrontCountry: () => null },
+    "@/utils/storefront-market": market,
     "../CheckoutLocationsProvider": { useCheckoutLocations: () => ({ locations: { countries: [], states: {} }, locationsLoading: false, locationsError: false, retryLocations() {} }) },
     "@components/common/form/Input": interop(inputComponent),
     "@components/theme/ui/element/Checkbox": interop(checkboxComponent),
@@ -447,6 +450,7 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
   const prices = load("src/components/theme/ui/Price.tsx", {
     ...sharedReact, "@/utils/storefront-money": money, "@/providers/StorefrontCurrencyProvider": currency,
     "@/components/checkout/CheckoutLocationsProvider": { useCheckoutStoreCountry: () => undefined },
+    "@/utils/storefront-market": market,
   }, "Price");
   const deps = { ...sharedReact,
     "@/utils/constants": { DEFAULT_OPTION: "Default" },

@@ -43,6 +43,7 @@ const { Price } = load("src/components/theme/ui/Price.tsx", {
   "react/jsx-runtime": jsxRuntime,
   "@/components/checkout/CheckoutLocationsProvider": { useCheckoutStoreCountry: () => undefined },
   "@/providers/StorefrontCurrencyProvider": provider,
+  "@/utils/storefront-market": load("src/utils/storefront-market.ts"),
   "@/utils/storefront-money": money,
 });
 const query = load("src/graphql/cod/queries/GetProductCodSnapshot.ts", {
