@@ -8,11 +8,13 @@ export function normalizeCurrencyCode(value: unknown): string | null {
 export function formatStorefrontPrice(amount: string, currencyCode: string | null, moneyLocale?: string): string {
   if (!currencyCode) return "—";
 
-  return new Intl.NumberFormat(moneyLocale ?? (currencyCode === "COP" ? "en-US" : undefined), {
+  const locale = moneyLocale ?? (currencyCode === "COP" ? "es-CO" : undefined);
+
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: currencyCode,
     currencyDisplay: "narrowSymbol",
-    ...(moneyLocale ? { useGrouping: "always" } : {}),
+    ...(locale ? { useGrouping: "always" } : {}),
     ...(currencyCode === "COP" ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
   }).format(parseFloat(amount));
 }

@@ -59,7 +59,7 @@ function priceMarkup({ amount = "3499000.00", currencyCode = "COP", locale = "en
 }
 
 test("actual Price renders COP without decimals, with grouping, zero and negative amounts intact", () => {
-  for (const [amount, expected] of [["3499000.00", "$3,499,000"], ["0", "$0"], ["1000", "$1,000"], ["-1234.00", "-$1,234"], ["1234.56", "$1,235"]]) {
+  for (const [amount, expected] of [["3499000.00", "$\u00a03.499.000"], ["0", "$\u00a00"], ["1000", "$\u00a01.000"], ["-1234.00", "-$\u00a01.234"], ["1234.56", "$\u00a01.235"]]) {
     const html = priceMarkup({ amount });
     assert.equal(text(html), expected);
     assert.match(html, /class="existing-price-class"/);
@@ -84,7 +84,7 @@ test("COP SSR and client-equivalent initial renders agree even when their defaul
   const server = priceMarkup({ locale: "en-US", amount: "3499000.00" });
   const clientEquivalent = priceMarkup({ locale: "de-DE", amount: "3499000.00" });
   assert.equal(server, clientEquivalent);
-  assert.equal(text(clientEquivalent), "$3,499,000");
+  assert.equal(text(clientEquivalent), "$\u00a03.499.000");
 });
 
 test("actual provider supplies the channel unit, explicit currency wins, and explicit unknown never inherits", () => {
@@ -92,7 +92,7 @@ test("actual provider supplies the channel unit, explicit currency wins, and exp
   const { Price } = load(priceFile);
   const { StorefrontCurrencyProvider } = load(providerFile);
   const render = (currencyCode) => renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { currencyCode: "COP" }, React.createElement(Price, { amount: "1234.50", currencyCode })));
-  assert.equal(text(render(undefined)), "$1,235");
+  assert.equal(text(render(undefined)), "$\u00a01.235");
   assert.equal(text(render("MXN")), baseline("1234.50", "MXN"));
   assert.equal(text(render("USD")), baseline("1234.50", "USD"));
   for (const currencyCode of [null, "", "not-a-currency"]) {
@@ -105,14 +105,15 @@ test("actual provider supplies the channel unit, explicit currency wins, and exp
 
 test("server wrapper uses verified experience currency first and isolates legacy/new channel contexts", async () => {
   const results = await Promise.all([
-    { host: "existing-cop.test", experience: { currency: "COP" }, channel: "USD", expectedQueries: 0, expected: "$3,499,000" },
-    { host: "new-mxn.test", experience: null, channel: "MXN", expectedQueries: 1, expected: baseline("3499000.00", "MXN") },
-    { host: "existing-usd.test", experience: null, channel: "USD", expectedQueries: 1, expected: baseline("3499000.00", "USD") },
+    { country: "CO", host: "existing-cop.test", experience: { currency: "COP" }, channel: "USD", expectedQueries: 0, expected: "$\u00a03.499.000" },
+    { country: "MX", host: "new-mxn.test", experience: null, channel: "MXN", expectedQueries: 1, expected: baseline("3499000.00", "MXN") },
+    { country: "US", host: "existing-usd.test", experience: null, channel: "USD", expectedQueries: 1, expected: baseline("3499000.00", "USD") },
   ].map(async (scenario) => {
     let queries = 0;
     const load = sourceLoader({ mocks: {
       "server-only": {},
       "./MainProvider": { MainProvider: passthrough },
+      "@/utils/server/checkout-locations": { getStorefrontCountryCode: async () => scenario.country },
       "@/lib/storefront-experience/server": { getVerifiedExperienceContext: async () => scenario.experience },
       "@/lib/graphql-fetch": { graphqlRequest: async (_query, variables, options) => {
         queries++; assert.equal(variables, undefined); assert.deepEqual(JSON.parse(JSON.stringify(options)), { tags: ["channel"], life: "hours" });
@@ -133,6 +134,7 @@ test("missing/unavailable currency metadata keeps the storefront wrapper usable 
   for (const missing of ["empty", "error"]) {
     const load = sourceLoader({ mocks: {
       "server-only": {}, "./MainProvider": { MainProvider: passthrough },
+      "@/utils/server/checkout-locations": { getStorefrontCountryCode: async () => null },
       "@/lib/storefront-experience/server": { getVerifiedExperienceContext: async () => null },
       "@/lib/graphql-fetch": { graphqlRequest: async () => { if (missing === "error") throw new Error("synthetic metadata outage"); return { getDefaultChannel: null }; } },
     } });
@@ -145,12 +147,46 @@ test("missing/unavailable currency metadata keeps the storefront wrapper usable 
   }
 });
 
+const markets = [
+  ["CO", "COP", "$\u00a03.999.000"],
+  ["MX", "MXN", "$3,999,000.00"],
+  ["PE", "PEN", "S/\u00a03,999,000.00"],
+  ["AR", "ARS", "$\u00a03.999.000,00"],
+  ["DO", "DOP", "$3,999,000.00"],
+  ["PA", "USD", "$3,999,000.00"],
+  ["US", "USD", "$3,999,000.00"],
+  ["CA", "CAD", "$3,999,000.00"],
+  ["SV", "USD", "$3,999,000.00"],
+  ["GT", "USD", "$3,999,000.00"],
+];
+
+for (const [country, currencyCode, expected] of markets) {
+  test(`store market ${country} supplies the formatter in the product detail and catalog`, () => {
+    const load = commerceLoader({ locale: "de-DE" });
+    const { StorefrontCurrencyProvider } = load(providerFile);
+    const { ProductDescription } = load("src/components/catalog/product/ProductDescription.tsx");
+    const ProductGrid = load("src/components/catalog/product/ProductGridItems.tsx").default;
+    const product = { id: "9", name: "Sintético", type: "simple", price: "3999000.00", urlKey: "sintetico", isSaleable: true };
+    for (const element of [
+      React.createElement(ProductDescription, { product, slug: "sintetico", reviews: [], totalReview: 0, productSwatchReview: {}, tenantWhatsApp: null, localeCode: "es" }),
+      React.createElement(ProductGrid, { products: [product] }),
+    ]) {
+      const html = renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { country, currencyCode }, element));
+      assert.ok(html.includes(`>${expected}</p>`), country);
+    }
+  });
+}
+
 const cart = { id: 12, itemsQty: 1, isGuest: true, subtotal: "3499000.00", taxAmount: "190000", shippingAmount: "10000", grandTotal: "3699000.00", selectedShippingRate: "free_free", paymentMethod: "moneytransfer", items: { edges: [{ node: { id: 7, productId: 9, name: "Producto sintético", sku: "LOCAL-CURRENCY", price: "3499000.00", quantity: 1, productUrlKey: "local", baseImage: "/image/placeholder.webp", canChangeQty: true } }] } };
 
 function commerceLoader({ desktop = true, order, locale = "en-US" } = {}) {
   const icon = () => React.createElement("svg");
   const hooks = { useCartDetail: () => ({ isLoading: false }) };
-  const helper = { createUrl: (value) => value, isCheckout: () => "/checkout", useAddressesFromApi: () => ({ billingAddress: null }), safeParse: () => null };
+  const helper = {
+    extractNumericId: (value) => value,
+    safePriceValue: (product) => product.price,
+    safeCurrencyCode: (product) => product.priceHtml?.currencyCode,
+    createUrl: (value) => value, isCheckout: () => "/checkout", useAddressesFromApi: () => ({ billingAddress: null }), safeParse: () => null };
   const image = interop(({ alt }) => React.createElement("img", { alt, src: "/image/placeholder.webp" }));
   return sourceLoader({ locale, mocks: {
     react: order ? { ...React, useState: (value) => [value === true ? false : Array.isArray(value) ? [order] : value, () => {}], useEffect() {} } : React,
@@ -175,6 +211,14 @@ function commerceLoader({ desktop = true, order, locale = "en-US" } = {}) {
     "next/link": interop(({ children, href, ...props }) => React.createElement("a", { href, ...props }, children)),
     "@/components/common/StorefrontLink": interop(({ children, href, ...props }) => React.createElement("a", { href, ...props }, children)),
     "next/image": image,
+    "next/navigation": { useSearchParams: () => new URLSearchParams() },
+    "@utils/hooks/useVariantInfo": { getVariantInfo: () => ({ possibleOptions: {}, variantAttributes: [] }) },
+    "./VariantSelector": { VariantSelector: () => null },
+    "./ProductMoreDetail": { ProductMoreDetails: () => null },
+    "@/components/cart/AddToCart": { AddToCart: () => null },
+    "@/components/common/Rating": { Rating: () => null },
+    "@/components/cod/CodQuickCheckout": interop(() => null),
+    "@components/theme/search/Prose": interop(() => null),
     "@/components/common/NextImage": { NextImage: image.default },
     "@/components/theme/ui/grid/Tile": { GridTileImage: image.default }, "@components/theme/ui/grid/Tile": { GridTileImage: image.default },
     "@/components/theme/ui/AddToCartButton": interop(() => React.createElement("button", null, "Agregar")),
@@ -200,9 +244,9 @@ for (const [file, props] of [
       const prices = [...html.matchAll(/<p\b[^>]*data-currency="([^"]+)"[^>]*>(.*?)<\/p>/g)];
       assert.ok(prices.length >= 3, `${file} renders all native summary prices`);
       assert.ok(prices.every((entry) => entry[1] === currencyCode));
-      const expectedItem = currencyCode === "COP" ? "$3,499,000" : baseline("3499000.00", currencyCode);
+      const expectedItem = currencyCode === "COP" ? "$\u00a03.499.000" : baseline("3499000.00", currencyCode);
       assert.ok(prices.some((entry) => text(entry[2]) === expectedItem), "Actual formatted item text, not only a currency attribute");
-      const expectedTotal = currencyCode === "COP" ? "$3,699,000" : baseline(cart.grandTotal, currencyCode);
+      const expectedTotal = currencyCode === "COP" ? "$\u00a03.699.000" : baseline(cart.grandTotal, currencyCode);
       assert.ok(prices.some((entry) => text(entry[2]) === expectedTotal), "The supplied total keeps the same actual currency and value");
       assert.equal(JSON.stringify(cart), original, "No totals/items/IDs changed while rendering");
     }
@@ -215,7 +259,7 @@ test("catalog cards inherit the tenant only when product currency is absent, and
   const { StorefrontCurrencyProvider } = load(providerFile);
   const product = { id: "9", name: "Producto", urlKey: "local", type: "simple", price: "3499000.00", isSaleable: true };
   const render = (priceHtml) => renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { currencyCode: "COP" }, React.createElement(Products, { products: [{ ...product, priceHtml }] })));
-  assert.match(render(undefined), />\$3,499,000<\/p>/);
+  assert.match(render(undefined), />\$\u00a03\.499\.000<\/p>/);
   assert.match(render({ currencyCode: "MXN" }), />\$3,499,000\.00<\/p>/);
   const helper = sourceLoader({ mocks: { "./constants": { BASE_URL: "" }, "@utils/useAddress": { useAddress() {} } } })("src/utils/helper.ts");
   assert.equal(helper.safeCurrencyCode(product), undefined, "PDP must not invent USD before Price receives channel context");
@@ -232,7 +276,7 @@ test("historical COD orders use their explicit currency only, never the current 
     const { StorefrontCurrencyProvider } = load(providerFile);
     const html = renderToStaticMarkup(React.createElement(StorefrontCurrencyProvider, { currencyCode: "COP" }, React.createElement(Orders)));
     if (currency_code == null) { assert.doesNotMatch(html, /data-currency=/); assert.equal((text(html).match(/—/g) || []).length, 4); }
-    else assert.ok(html.includes(currency_code === "COP" ? "$3,499,000" : "$3,499,000.00"));
+    else assert.ok(html.includes(currency_code === "COP" ? "$\u00a03.499.000" : "$3,499,000.00"));
     assert.equal(JSON.stringify(order), before);
   }
 });

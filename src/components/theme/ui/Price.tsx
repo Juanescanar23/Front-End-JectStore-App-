@@ -1,8 +1,10 @@
 "use client";
 
 import { useCheckoutStoreCountry } from "@/components/checkout/CheckoutLocationsProvider";
-import { useStorefrontCurrency } from "@/providers/StorefrontCurrencyProvider";
+import { useStorefrontCountry, useStorefrontCurrency } from "@/providers/StorefrontCurrencyProvider";
 import { formatStorefrontPrice, normalizeCurrencyCode } from "@/utils/storefront-money";
+
+import { storefrontMarket } from "@/utils/storefront-market";
 
 export const Price = ({
   amount,
@@ -16,12 +18,11 @@ export const Price = ({
   currencyCode?: string | null;
 } & React.ComponentProps<"p">) => {
   const channelCurrency = useStorefrontCurrency();
+  const marketCountry = useStorefrontCountry();
   const checkoutCountry = useCheckoutStoreCountry();
   const resolvedCurrency = normalizeCurrencyCode(currencyCode === undefined ? channelCurrency : currencyCode);
 
-  const moneyLocale = checkoutCountry
-    ? `${checkoutCountry === "US" || checkoutCountry === "CA" ? "en" : "es"}-${checkoutCountry}`
-    : checkoutCountry === null && resolvedCurrency === "COP" ? "es-CO" : undefined;
+  const moneyLocale = storefrontMarket(marketCountry ?? checkoutCountry)?.locale;
 
   return (
     <p className={className} suppressHydrationWarning={true} data-currency={resolvedCurrency ?? undefined} {...rest}>

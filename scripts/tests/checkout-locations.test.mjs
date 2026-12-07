@@ -98,7 +98,7 @@ test("state envelope accepts canonical grouped arrays and PHP's empty [], never 
   }
 });
 
-function transportFixture(t, responseFor) {
+function transportFixture(t, responseFor, runtimeHost = "shop.example.test") {
   const previous = process.env.STOREFRONT_BACKEND_ORIGIN;
   process.env.STOREFRONT_BACKEND_ORIGIN = "http://127.0.0.1:9";
   t.after(() => { if (previous === undefined) delete process.env.STOREFRONT_BACKEND_ORIGIN; else process.env.STOREFRONT_BACKEND_ORIGIN = previous; });
@@ -119,7 +119,7 @@ function transportFixture(t, responseFor) {
     });
     return outgoing;
   };
-  const load = loader({ "node:http": { request }, "node:https": { request } });
+  const load = loader({ "node:http": { request }, "node:https": { request }, "@/utils/server/tenant-runtime": { getRuntimeHost: async () => runtimeHost } });
   return { load, calls };
 }
 
@@ -282,10 +282,43 @@ test("checkout uses the store country and Spanish labels with postcode rules fro
 });
 
 test("checkout accepts street punctuation and enforces the same 120-character limit as Laravel", () => {
-  for (const address of ["Calle 100 # 10-20", "Calle 100 No. 10-20", "Calle 100 10 20", "Av. de la Peña 3°/5º, Bogotá", "Á".repeat(120)]) {
+  for (const address of ["Calle 100 # 10-20", "Calle 100 No. 10-20", "Calle 100 10 20", "Av. de la Peña 3°/5º, Bogotá", "Km 5 + 300", "Torre 2: apto 301", "Edificio A & B; entrada norte", "Á".repeat(120)]) {
     assert.equal(helper.isValidCheckoutAddress(address), true, address);
   }
   for (const address of ["<b>33</b>", "Calle\n100", "🙂", "Á".repeat(121), ""]) {
     assert.equal(helper.isValidCheckoutAddress(address), false);
   }
+});
+
+for (const [country, postcodeRequired, postcode, callingCode, phone, address] of [
+  ["CO", false, "110111", "+57", "+573005550100", "Calle 12 # 6-03. Interior 2°"],
+  ["MX", true, "06600", "+52", "+525555550100", "Av. Reforma 120, Torre 2: apto 301"],
+  ["PE", false, "15001", "+51", "+51955550100", "Jr. Lima 240, piso 2º"],
+  ["AR", true, "C1425ABC", "+54", "+5491155550100", "Av. Corrientes 1234, 2° B"],
+  ["DO", false, "10101", "+1", "+18095550100", "Av. 27 de Febrero # 22"],
+  ["PA", false, "0801", "+507", "+50765550100", "Vía España, local 4 / 5"],
+  ["US", true, "33101-1234", "+1", "+12025550100", "150 Test Ave. Apt # 2"],
+  ["CA", true, "K1A 0B1", "+1", "+16135550100", "15 Test Ave. Unit 2"],
+  ["SV", false, "1101", "+503", "+50375550100", "Km 5 + 300"],
+  ["GT", false, "01010", "+502", "+50255550100", "Edificio A & B; entrada norte"],
+]) {
+  test(`checkout contract for ${country} uses its own postcode, address and dialing code`, () => {
+    const { storefrontMarket } = loader()("src/utils/storefront-market.ts");
+    assert.equal(helper.checkoutPostcodeRequired(country, catalog), postcodeRequired);
+    assert.equal(helper.CHECKOUT_POSTCODE.test(postcode), true);
+    assert.equal(helper.CHECKOUT_POSTCODE.test("A/<1>"), false);
+    assert.equal(helper.isValidCheckoutAddress(address), true);
+    assert.equal(storefrontMarket(country).callingCode, callingCode);
+    assert.equal(helper.CHECKOUT_PHONE.test(phone), true);
+    assert.equal(helper.CHECKOUT_PHONE.test(callingCode), false);
+  });
+}
+
+test("market metadata for the storefront uses only the canonical tenant host and fixed backend path", async (t) => {
+  const fixture = transportFixture(t, () => ({ body: { store_country: "GT" } }));
+  const service = fixture.load("src/utils/server/checkout-locations.ts");
+  assert.equal(await service.getStorefrontCountryCode(), "GT");
+  assert.deepEqual(fixture.calls.map(({ url, options }) => [url, options.headers.Host]), [
+    ["http://127.0.0.1:9/api/locations/store-country", "shop.example.test"],
+  ]);
 });
