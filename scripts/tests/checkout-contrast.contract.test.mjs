@@ -51,6 +51,8 @@ function load(file, dependencies, exportName = "default", globals = {}) {
   return exportName === null ? fixture.exports : fixture.exports[exportName];
 }
 
+const gatewayContracts = load("src/utils/checkout-gateway.ts", {}, null);
+
 function checkout(step, isLoading = false) {
   const component = load(checkoutFile, {
     "react/jsx-runtime": jsx,
@@ -63,6 +65,7 @@ function checkout(step, isLoading = false) {
     "./stepper": { default: "Stepper", __esModule: true },
     "@utils/helper": { useAddressesFromApi: () => ({ billingAddress: null, shippingAddress: null }) },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
     "next/navigation": { useSearchParams: () => null },
     "@/utils/checkout-step": load("src/utils/checkout-step.ts", {}, null),
     "@/utils/whatsapp-order": load("src/utils/whatsapp-order.ts", {}, null),
@@ -173,6 +176,7 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "@/utils/checkout-gateway": gatewayContracts,
     "@/providers/StorefrontCurrencyProvider": { useStorefrontMoneyLocale: () => undefined },
     "@/utils/storefront-market": market,
     "@/providers/StorefrontCurrencyProvider": { useStorefrontCurrency: () => "USD", useStorefrontMoneyLocale: () => "en-US" },
@@ -266,6 +270,7 @@ function hydrationMarkup({ phase = "server", guest = false, email = null, cached
     "./stepper": interop(Stepper),
     "@utils/helper": { useAddressesFromApi(enabled) { reads.addressEnabled = enabled; useAddress(enabled); return { billingAddress: null, shippingAddress: null }; } },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
     "next/navigation": { useSearchParams: () => new URLSearchParams({ step }) },
     "@/utils/checkout-step": load("src/utils/checkout-step.ts", {}, null),
     "@/utils/whatsapp-order": load("src/utils/whatsapp-order.ts", {}, null),

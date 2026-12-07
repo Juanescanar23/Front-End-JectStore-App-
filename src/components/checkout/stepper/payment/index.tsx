@@ -20,15 +20,6 @@ const isCodMethod = (method: { method?: string; title?: string }) => {
   );
 };
 
-/**
- * Online gateways (Mercado Pago, Wompi, Stripe, PayPal) redirect to Laravel routes that the Clásica
- * cannot complete yet. They stay hidden until the signed-cart hand-off is verified end to end and the
- * build sets NEXT_PUBLIC_STOREFRONT_ONLINE_GATEWAYS=true. Offline methods and WhatsApp keep working.
- */
-const ONLINE_GATEWAYS_ENABLED = process.env.NEXT_PUBLIC_STOREFRONT_ONLINE_GATEWAYS === "true";
-const isOnlineGatewayMethod = (method: { method?: string }) =>
-  /^(mercadopago|wompi|stripe|paypal)/i.test(String(method?.method || ""));
-
 type CodConfigResponseLike = CodCheckoutConfigResponse & {
   error?: string;
 };
@@ -57,8 +48,8 @@ const Payment: FC<{
       }),
   });
   const hasPaymentError = isError || Boolean(data?.error) || !Array.isArray(data?.data);
-  const paymentMethods = (!hasPaymentError ? data.data : [])
-    .filter((method: any) => ONLINE_GATEWAYS_ENABLED || !isOnlineGatewayMethod(method));
+  // The server admits each gateway through the signed hand-off; nothing is hidden here.
+  const paymentMethods = !hasPaymentError ? data.data : [];
   const uniqueProductIds = useMemo<number[]>(() => {
     const items = Array.isArray(cart?.items?.edges) ? cart.items.edges : [];
 
@@ -187,15 +178,9 @@ const Payment: FC<{
       paymentMethods,
     ],
   );
-  const isSelectedCodUnavailable =
-    Boolean(selectedPayment) &&
-    isCodMethod({ method: String(selectedPayment) }) &&
-    !normalizedMethods.some(
-      (method: any) => method.method === selectedPayment && !method.disabled,
-    );
-  const effectiveSelectedPayment = isSelectedCodUnavailable
-    ? undefined
-    : selectedPayment;
+  const effectiveSelectedPayment = normalizedMethods.some(
+    (method: any) => method.method === selectedPayment && !method.disabled,
+  ) ? selectedPayment : undefined;
   const effectiveIsOpen = isOpen || !effectiveSelectedPayment;
 
   if (isLoading && !isFetched) {
