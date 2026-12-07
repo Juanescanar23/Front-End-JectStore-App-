@@ -109,6 +109,8 @@ export default async function SearchPage({
       ...resolveSortToStorefrontFilters(sort),
     },
     searchParams: params || {},
+    // The general search has no filter menus: links with extra parameters still load.
+    allowedKeys: new Set<string>(),
   });
 
   let data: ProductsResponse | null = null;
@@ -128,7 +130,7 @@ export default async function SearchPage({
     return (
       <SearchFallback
         title="No pudimos cargar el catálogo"
-        description="La búsqueda del tenant no está disponible temporalmente. Puedes volver al inicio e intentarlo de nuevo en unos minutos."
+        description="No pudimos cargar los productos. Vuelve al inicio e inténtalo de nuevo en unos minutos."
       />
     );
   }

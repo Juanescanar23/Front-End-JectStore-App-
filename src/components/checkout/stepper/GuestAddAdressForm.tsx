@@ -3,7 +3,6 @@ import { FC, useState, useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AddressDataTypes } from "@/types/types";
 import { EMAIL, getLocalStorage } from "@/store/local-storage";
-import { IS_VALID_INPUT } from "@/utils/constants";
 import { isObject } from "@/utils/type-guards";
 import { useCheckout } from "@utils/hooks/useCheckout";
 import InputText from "@components/common/form/Input";
@@ -14,7 +13,7 @@ import { useCheckoutLocations } from "../CheckoutLocationsProvider";
 import CheckBox from "@components/theme/ui/element/Checkbox";
 import { useDispatch } from "react-redux";
 import { setCheckoutAddresses } from "@/store/slices/cart-slice";
-import { CHECKOUT_ADDRESS_MAX_LENGTH, CHECKOUT_PHONE, CHECKOUT_POSTCODE, checkoutCountryCode, checkoutLocationAfterCountryChange, checkoutLocationError, checkoutLocationForReset, checkoutPostcodeRequired, checkoutRegionCode, isCheckoutAddressSaveSuccessful, isValidCheckoutAddress, isValidCheckoutCity, normalizeCheckoutCity } from "@/utils/checkout-address-location";
+import { CHECKOUT_ADDRESS_MAX_LENGTH, CHECKOUT_NAME_MAX_LENGTH, CHECKOUT_POSTCODE, checkoutPhoneError, checkoutRegionLabel, checkoutRegionMessage, checkoutRegionRequired, isValidCheckoutCompany, isValidCheckoutPersonName, normalizeCheckoutName, normalizeCheckoutPhone, checkoutCountryCode, checkoutLocationAfterCountryChange, checkoutLocationError, checkoutLocationForReset, checkoutPostcodeRequired, checkoutRegionCode, isCheckoutAddressSaveSuccessful, isValidCheckoutAddress, isValidCheckoutCity, normalizeCheckoutCity } from "@/utils/checkout-address-location";
 
 
 export const GuestAddAdressForm: FC<{
@@ -162,30 +161,30 @@ export const GuestAddAdressForm: FC<{
     const shippingSource = useForShipping ? billing : shipping;
 
     const payload: any = {
-      billingFirstName: billing.firstName,
-      billingLastName: billing.lastName,
+      billingFirstName: normalizeCheckoutName(billing.firstName),
+      billingLastName: normalizeCheckoutName(billing.lastName),
       billingEmail: billing.email ?? email ?? "",
       billingAddress: billing.address.trim(),
       billingCity: billing.city,
       billingCountry: checkoutCountryCode(billing.country),
       billingState: checkoutRegionCode(billing.country, billing.state, locations),
       billingPostcode: billing.postcode,
-      billingPhoneNumber: billing.phone,
-      billingCompanyName: billing.companyName,
+      billingPhoneNumber: normalizeCheckoutPhone(billing.phone),
+      billingCompanyName: normalizeCheckoutName(billing.companyName),
       useForShipping,
     };
 
     if (!useForShipping) {
-      payload.shippingFirstName = shipping.firstName;
-      payload.shippingLastName = shipping.lastName;
+      payload.shippingFirstName = normalizeCheckoutName(shipping.firstName);
+      payload.shippingLastName = normalizeCheckoutName(shipping.lastName);
       payload.shippingEmail = shipping.email ?? email ?? "";
       payload.shippingAddress = shipping.address.trim();
       payload.shippingCity = shipping.city;
       payload.shippingCountry = checkoutCountryCode(shipping.country);
       payload.shippingState = checkoutRegionCode(shipping.country, shipping.state, locations);
       payload.shippingPostcode = shipping.postcode;
-      payload.shippingPhoneNumber = shipping.phone;
-      payload.shippingCompanyName = shipping.companyName;
+      payload.shippingPhoneNumber = normalizeCheckoutPhone(shipping.phone);
+      payload.shippingCompanyName = normalizeCheckoutName(shipping.companyName);
     }
 
     try {
@@ -230,7 +229,7 @@ export const GuestAddAdressForm: FC<{
         && checkoutLocationError(value, "", locations) !== "country" || "Selecciona un país de la lista",
     });
     const stateRegistration = register(`${kind}.state`, {
-      validate: (value) => checkoutLocationError(country, value, locations) !== "state" || "Selecciona el estado o región de ese país",
+      validate: (value) => checkoutLocationError(country, value, locations) !== "state" || checkoutRegionMessage(country, regions.length > 0),
     });
     const stateCode = checkoutRegionCode(country, state, locations);
     const savedState = Boolean(state && !regions.some((region) => region.code === state));
@@ -257,17 +256,17 @@ export const GuestAddAdressForm: FC<{
           {countryError && <p id={`${kind}.country-error`} className="mt-1 text-sm text-sf-error" role="alert">{countryError}</p>}
         </div>
         <div>
-          <label htmlFor={`${kind}.state`} className="mb-1 block text-sm font-medium text-sf-content">Estado / región{regions.length > 0 ? " *" : ""}</label>
+          <label htmlFor={`${kind}.state`} className="mb-1 block text-sm font-medium text-sf-content">{checkoutRegionLabel(country)}{regions.length > 0 || checkoutRegionRequired(country) ? " *" : ""}</label>
           {regions.length > 0 ? (
             <select {...stateRegistration} id={`${kind}.state`} autoComplete={`section-${kind} address-level1`} className={fieldClass}
               aria-invalid={Boolean(stateError)} aria-describedby={stateError ? `${kind}.state-error` : undefined}>
-              <option value="">Selecciona un estado o región</option>
+              <option value="">{checkoutRegionMessage(country, true)}</option>
               {savedState && <option value={state}>{regions.find((region) => region.code === stateCode)?.name || state}</option>}
               {regions.map((region) => <option key={region.code} value={region.code}>{region.name}</option>)}
             </select>
           ) : (
             <input {...stateRegistration} id={`${kind}.state`} autoComplete={`section-${kind} address-level1`} className={fieldClass}
-              placeholder={country ? "Estado o región, si corresponde" : "Selecciona primero el país"}
+              placeholder={country ? checkoutRegionMessage(country, false) : "Selecciona primero el país"}
               disabled={!country || locationsLoading || locationsError}
               aria-invalid={Boolean(stateError)} aria-describedby={stateError ? `${kind}.state-error` : undefined} />
           )}
@@ -425,10 +424,8 @@ export const GuestAddAdressForm: FC<{
         <InputText
           {...register("billing.firstName", {
             required: "El nombre es obligatorio",
-            pattern: {
-              value: IS_VALID_INPUT,
-              message: "Nombre inválido",
-            },
+            maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+            validate: (value) => isValidCheckoutPersonName(value) || "Escribe tu nombre con letras; puedes usar tildes, ñ, espacios, apóstrofo o guion",
           })}
           className="col-span-6 xxs:col-span-3 mb-4"
           errorMsg={errors?.billing?.firstName?.message}
@@ -440,10 +437,8 @@ export const GuestAddAdressForm: FC<{
         <InputText
           {...register("billing.lastName", {
             required: "El apellido es obligatorio",
-            pattern: {
-              value: IS_VALID_INPUT,
-              message: "Apellido inválido",
-            },
+            maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+            validate: (value) => isValidCheckoutPersonName(value) || "Escribe tu apellido con letras; puedes usar tildes, ñ, espacios, apóstrofo o guion",
           })}
           className="col-span-6 xxs:col-span-3 mb-4"
           errorMsg={errors?.billing?.lastName?.message}
@@ -454,10 +449,8 @@ export const GuestAddAdressForm: FC<{
         />
         <InputText
           {...register("billing.companyName", {
-            pattern: {
-              value: IS_VALID_INPUT,
-              message: "Nombre de empresa inválido",
-            },
+            maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+            validate: (value) => isValidCheckoutCompany(value) || "Revisa el nombre de la empresa: letras, números, espacios y . , & # ( ) / -",
           })}
           className="col-span-6 mb-2"
           errorMsg={errors?.billing?.companyName?.message}
@@ -510,10 +503,7 @@ export const GuestAddAdressForm: FC<{
         <InputText
           {...register("billing.phone", {
             required: "El teléfono es obligatorio",
-            pattern: {
-              value: CHECKOUT_PHONE,
-              message: "Ingresa un número de teléfono válido",
-            },
+            validate: (value) => checkoutPhoneError(value, billingCountry) ?? true,
           })}
           type="tel"
           inputMode="tel"
@@ -539,10 +529,8 @@ export const GuestAddAdressForm: FC<{
           <InputText
             {...register("shipping.firstName", {
               required: "El nombre es obligatorio",
-              pattern: {
-                value: IS_VALID_INPUT,
-                message: "Nombre inválido",
-              },
+              maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+              validate: (value) => isValidCheckoutPersonName(value) || "Escribe tu nombre con letras; puedes usar tildes, ñ, espacios, apóstrofo o guion",
             })}
             className="col-span-3 mb-4"
             errorMsg={errors?.shipping?.firstName?.message}
@@ -554,10 +542,8 @@ export const GuestAddAdressForm: FC<{
           <InputText
             {...register("shipping.lastName", {
               required: "El apellido es obligatorio",
-              pattern: {
-                value: IS_VALID_INPUT,
-                message: "Apellido inválido",
-              },
+              maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+              validate: (value) => isValidCheckoutPersonName(value) || "Escribe tu apellido con letras; puedes usar tildes, ñ, espacios, apóstrofo o guion",
             })}
             className="col-span-3 mb-4"
             errorMsg={errors?.shipping?.lastName?.message}
@@ -568,10 +554,8 @@ export const GuestAddAdressForm: FC<{
           />
           <InputText
             {...register("shipping.companyName", {
-              pattern: {
-                value: IS_VALID_INPUT,
-                message: "Nombre de empresa inválido",
-              },
+              maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+              validate: (value) => isValidCheckoutCompany(value) || "Revisa el nombre de la empresa: letras, números, espacios y . , & # ( ) / -",
             })}
             className="col-span-6 mb-4"
             errorMsg={errors?.shipping?.companyName?.message}
@@ -624,10 +608,7 @@ export const GuestAddAdressForm: FC<{
           <InputText
             {...register("shipping.phone", {
               required: "El teléfono es obligatorio",
-              pattern: {
-                value: CHECKOUT_PHONE,
-                message: "Ingresa un número de teléfono válido",
-              },
+              validate: (value) => checkoutPhoneError(value, shippingCountry) ?? true,
             })}
             className="col-span-6"
             errorMsg={errors?.shipping?.phone?.message}
