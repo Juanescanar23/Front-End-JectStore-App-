@@ -55,7 +55,7 @@ export default function CartItemAccordion({
         >
           <div className="flex h-full flex-col justify-between px-4">
             <div className="rounded-2xl bg-sf-subtle px-4 py-3 text-sm text-sf-muted">
-              {cart.length} {cart.length === 1 ? "producto" : "productos"} listos para checkout.
+              {cart.length} {cart.length === 1 ? "producto listo" : "productos listos"} para comprar
             </div>
 
             <ul className="max-h-[300px] flex-grow overflow-y-auto py-4 pr-2 -mr-2" style={{ scrollbarWidth: "thin" }}>

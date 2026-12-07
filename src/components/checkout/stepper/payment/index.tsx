@@ -177,15 +177,9 @@ const Payment: FC<{
       paymentMethods,
     ],
   );
-  const isSelectedCodUnavailable =
-    Boolean(selectedPayment) &&
-    isCodMethod({ method: String(selectedPayment) }) &&
-    !normalizedMethods.some(
-      (method: any) => method.method === selectedPayment && !method.disabled,
-    );
-  const effectiveSelectedPayment = isSelectedCodUnavailable
-    ? undefined
-    : selectedPayment;
+  const effectiveSelectedPayment = normalizedMethods.some(
+    (method: any) => method.method === selectedPayment && !method.disabled,
+  ) ? selectedPayment : undefined;
   const effectiveIsOpen = isOpen || !effectiveSelectedPayment;
 
   if (isLoading && !isFetched) {

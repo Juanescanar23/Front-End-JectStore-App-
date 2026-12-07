@@ -1,11 +1,14 @@
 import "server-only";
 
+import { cache } from "react";
+import { getRuntimeHost } from "@/utils/server/tenant-runtime";
+import { checkoutCountryCode } from "@/utils/checkout-address-location";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { canonicalExperienceHost, configuredOrigin } from "@/lib/storefront-experience/runtime";
 import { isCanonicalCheckoutStatesPayload, parseCheckoutLocations, type CheckoutLocations } from "@/utils/checkout-address-location";
 
-type LocationPath = "/api/locations/countries" | "/api/locations/states";
+type LocationPath = "/api/locations/countries" | "/api/locations/states" | "/api/locations/store-country";
 const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Fixed backend destination and paths, bounded GET, canonical ingress Host; never a public host query/URL. */
@@ -47,6 +50,12 @@ function readPublicLocations(host: string, path: LocationPath): Promise<unknown>
     request.end();
   });
 }
+
+/** Reuse the tenant authority for the lightweight, request-scoped market lookup. */
+export const getStorefrontCountryCode = cache(async (): Promise<string | null> => {
+  const data = await readPublicLocations(await getRuntimeHost(), "/api/locations/store-country") as { store_country?: unknown } | null;
+  return checkoutCountryCode(data?.store_country) || null;
+});
 
 export async function getCheckoutLocations(host: string): Promise<CheckoutLocations> {
   const [countries, states] = await Promise.all([

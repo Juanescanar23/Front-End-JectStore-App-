@@ -7,6 +7,7 @@ import { useCustomToast } from "@utils/hooks/useToast";
 import { useCheckout } from "@utils/hooks/useCheckout";
 import { ProceedToCheckout } from "../ProceedToCheckout";
 import { CustomRadioProps } from "@components/checkout/type";
+import { canReviewClassicPayment } from "@/utils/checkout-gateway";
 
 export default function PaymentMethod({
   selectedPayment,
@@ -58,8 +59,11 @@ export default function PaymentMethod({
     }
 
     try {
-      await saveCheckoutPayment(data.method);
-      setIsOpen(false);
+      const response = await saveCheckoutPayment(data.method);
+      if (canReviewClassicPayment(data.method)
+        && response?.data?.createCheckoutPaymentMethod?.checkoutPaymentMethod?.success === true) {
+        setIsOpen(false);
+      }
     } catch {
       showToast("No se pudo guardar el método de pago. Intenta de nuevo.");
     }

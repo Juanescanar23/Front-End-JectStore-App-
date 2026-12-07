@@ -51,6 +51,8 @@ function load(file, dependencies, exportName = "default", globals = {}) {
   return exportName === null ? fixture.exports : fixture.exports[exportName];
 }
 
+const gatewayContracts = load("src/utils/checkout-gateway.ts", {}, null);
+
 function checkout(step, isLoading = false) {
   const component = load(checkoutFile, {
     "react/jsx-runtime": jsx,
@@ -63,9 +65,12 @@ function checkout(step, isLoading = false) {
     "./stepper": { default: "Stepper", __esModule: true },
     "@utils/helper": { useAddressesFromApi: () => ({ billingAddress: null, shippingAddress: null }) },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
+    "./CheckoutLocationsProvider": { CheckoutLocationsProvider: ({ children }) => children },
     "./checkout-theme.css": {},
   });
-  return component({ step });
+  const checkout = component({ step }).props.children;
+  return checkout.type(checkout.props);
 }
 
 const input = load(inputFile, {
@@ -146,7 +151,8 @@ const proceedComponent = load("src/components/checkout/stepper/ProceedToCheckout
   "react-dom": { useFormStatus: () => ({ pending: false }) },
   "@components/common/icons/LoadingDots": { default: "span", __esModule: true },
 }, "ProceedToCheckout");
-const locationHelpers = load("src/utils/checkout-address-location.ts", {}, null);
+const market = load("src/utils/storefront-market.ts", {}, null);
+const locationHelpers = load("src/utils/checkout-address-location.ts", { "./storefront-market": market }, null);
 const address = { firstName: "Nombre de prueba", lastName: "Apellido", companyName: "Empresa de prueba", email: "qa@example.invalid", address: "Dirección de prueba", city: "Bogotá", state: "DC", country: "CO", postcode: "110111", phone: "2025550143" };
 const interop = (component) => ({ default: component, __esModule: true });
 
@@ -167,6 +173,10 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "@/utils/checkout-gateway": gatewayContracts,
+    "@/providers/StorefrontCurrencyProvider": { useStorefrontCountry: () => null },
+    "@/utils/storefront-market": market,
+    "../CheckoutLocationsProvider": { useCheckoutLocations: () => ({ locations: { countries: [], states: {} }, locationsLoading: false, locationsError: false, retryLocations() {} }) },
     "@components/common/form/Input": interop(inputComponent),
     "@components/theme/ui/element/Checkbox": interop(checkboxComponent),
     "./ProceedToCheckout": { ProceedToCheckout: proceedComponent },
@@ -255,6 +265,8 @@ function hydrationMarkup({ phase = "server", guest = false, email = null, cached
     "./stepper": interop(Stepper),
     "@utils/helper": { useAddressesFromApi() { useAddress(); return { billingAddress: null, shippingAddress: null }; } },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
+    "./CheckoutLocationsProvider": { CheckoutLocationsProvider: ({ children }) => children },
     "./checkout-theme.css": {},
   });
   const client = new reactQuery.QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -442,6 +454,8 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
   }, null);
   const prices = load("src/components/theme/ui/Price.tsx", {
     ...sharedReact, "@/utils/storefront-money": money, "@/providers/StorefrontCurrencyProvider": currency,
+    "@/components/checkout/CheckoutLocationsProvider": { useCheckoutStoreCountry: () => undefined },
+    "@/utils/storefront-market": market,
   }, "Price");
   const deps = { ...sharedReact,
     "@/utils/constants": { DEFAULT_OPTION: "Default" },
