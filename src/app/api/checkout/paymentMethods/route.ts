@@ -5,6 +5,7 @@ import { CheckoutPaymentMethodsOperation } from "@/types/checkout/type";
 import { bagistoFetch } from "@/utils/bagisto";
 import { isBagistoError } from "@/utils/type-guards";
 import { getAuthToken } from "@/utils/helper";
+import { admitsClassicPayment } from "@/utils/server/checkout-gateway-admission";
 import { WHATSAPP_ORDER_METHOD, WHATSAPP_ORDER_TITLE } from "@/utils/whatsapp-order";
 
 export async function POST(req: Request) {
@@ -18,14 +19,16 @@ export async function POST(req: Request) {
       guestToken,
     });
 
-    const methods = response.body.data?.collectionPaymentMethods;
-    if (Array.isArray(methods)) {
+    const returnedMethods = response.body.data?.collectionPaymentMethods;
+    if (Array.isArray(returnedMethods)) {
+      const methods = returnedMethods.filter((entry) => admitsClassicPayment(entry?.method, req.headers));
       const availability = await bagistoFetch<{ data?: { storefrontWhatsAppOrderAvailable?: boolean } }>({
         query: CHECKOUT_WHATSAPP_AVAILABILITY,
         cache: "no-store",
         guestToken,
       }).catch(() => null);
-      if (availability?.body.data?.storefrontWhatsAppOrderAvailable === true) {
+      if (availability?.body.data?.storefrontWhatsAppOrderAvailable === true
+        && !methods.some((entry) => entry.method === WHATSAPP_ORDER_METHOD)) {
         return Response.json({
           data: [...methods, {
             id: WHATSAPP_ORDER_METHOD, method: WHATSAPP_ORDER_METHOD, title: WHATSAPP_ORDER_TITLE,
@@ -33,14 +36,10 @@ export async function POST(req: Request) {
           }],
         }, { headers: { "Cache-Control": "private, no-store" } });
       }
+      return Response.json({ data: methods }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
-    return Response.json(
-      {
-        data: response?.body?.data?.collectionPaymentMethods,
-      },
-      { status: 200 }
-    );
+    return Response.json({ data: returnedMethods }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const unavailable = storefrontUnavailableResponse(error);
     if (unavailable) return unavailable;

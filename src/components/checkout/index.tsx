@@ -10,6 +10,7 @@ import { useAddressesFromApi } from "@utils/helper";
 import { useScrollToTop } from "@/utils/hooks/useScrollTo";
 import { useSearchParams } from "next/navigation";
 import { resolveCheckoutStep } from "@/utils/checkout-step";
+import { canReviewClassicPayment, checkoutPaymentReturnNotice } from "@/utils/checkout-gateway";
 import { WHATSAPP_ORDER_METHOD, WHATSAPP_ORDER_TITLE } from "@/utils/whatsapp-order";
 import "./checkout-theme.css";
 
@@ -25,12 +26,12 @@ const getServerSnapshot = () => false;
 
 const CheckOut = ({ step }: CheckOutProps) => {
   const searchParams = useSearchParams();
-  const currentStep = resolveCheckoutStep(searchParams ? searchParams.get("step") : step);
+  const requestedStep = resolveCheckoutStep(searchParams ? searchParams.get("step") : step);
   // Cookies and localStorage are unavailable in SSR. Keep the first hydration
   // render identical before mounting the browser-dependent checkout steps.
   const hydrated = useSyncExternalStore(subscribeToHydration, getClientSnapshot, getServerSnapshot);
   const { isLoading } = useCartDetail();
-  const isContactStep = currentStep === "email";
+  const isContactStep = requestedStep === "email";
   // Contact only updates local input. Keep totals and the transactional
   // steps gated on cart data, without making that read block the email field.
   const showStepLoading = !hydrated || (isLoading && !isContactStep);
@@ -43,6 +44,8 @@ const CheckOut = ({ step }: CheckOutProps) => {
   const whatsappSelected = searchParams?.get("payment") === "whatsapp";
   const selectedPayment = whatsappSelected ? WHATSAPP_ORDER_METHOD : cartItems?.paymentMethod;
   const selectedPaymentTitle = whatsappSelected ? WHATSAPP_ORDER_TITLE : cartItems?.paymentMethodTitle;
+  const currentStep = requestedStep === "review" && !canReviewClassicPayment(selectedPayment) ? "payment" : requestedStep;
+  const paymentNotice = checkoutPaymentReturnNotice(searchParams?.get("payment"));
   const [isOpen, setIsOpen] = useState(!selectedPayment);
   useScrollToTop();
 
@@ -62,18 +65,21 @@ const CheckOut = ({ step }: CheckOutProps) => {
           {showStepLoading ? (
             <CheckoutSkeleton />
           ) : (
-            <Stepper
-              billingAddress={billingAddress}
-              currentStep={currentStep}
-              selectedPayment={selectedPayment}
-              selectedPaymentTitle={selectedPaymentTitle}
-              whatsappCartId={whatsappSelected ? Number(cartItems?.id) : undefined}
-              selectedShippingRate={selectedShippingRate}
-              selectedShippingRateTitle={selectedShippingRateTitle}
-              shippingAddress={shippingAddress}
-              setIsOpen={setIsOpen}
-              isOpen={isOpen}
-            />
+            <>
+              {paymentNotice && <p role="status" className="mb-4 text-sm text-sf-muted">{paymentNotice}</p>}
+              <Stepper
+                billingAddress={billingAddress}
+                currentStep={currentStep}
+                selectedPayment={selectedPayment}
+                selectedPaymentTitle={selectedPaymentTitle}
+                whatsappCartId={whatsappSelected ? Number(cartItems?.id) : undefined}
+                selectedShippingRate={selectedShippingRate}
+                selectedShippingRateTitle={selectedShippingRateTitle}
+                shippingAddress={shippingAddress}
+                setIsOpen={setIsOpen}
+                isOpen={isOpen || Boolean(paymentNotice)}
+              />
+            </>
           )}
         </div>
       </div>
