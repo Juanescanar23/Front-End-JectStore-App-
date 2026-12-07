@@ -112,3 +112,25 @@ test("links from Instagram, Facebook, Google and newsletters do not become catal
   });
   assert.deepEqual(input, [{ key: "color", value: "3" }, { key: "size", value: "4,5" }]);
 });
+
+test("a category link only sends the store's own filter menus, with option ids", () => {
+  const allowedKeys = new Set(["color", "size"]);
+  const input = filters.buildStorefrontFilterInput({
+    base: { page: 1, limit: 12, name: "camisa", category_id: 4, sort: "name", order: "asc" },
+    searchParams: { q: "camisa", page: "1", color: "3,7", size: "rojo", cost: "5000", status: "0", channel_id: "2", foo: "bar", utm_source: "ig" },
+    allowedKeys,
+  });
+  assert.deepEqual(input, [
+    { key: "page", value: "1" }, { key: "limit", value: "12" }, { key: "name", value: "camisa" },
+    { key: "category_id", value: "4" }, { key: "sort", value: "name" }, { key: "order", value: "asc" },
+    { key: "color", value: "3,7" },
+  ]);
+  const search = filters.buildStorefrontFilterInput({
+    base: { page: 2, limit: 12 },
+    searchParams: { color: "3", foo: "bar", page: "2" },
+    allowedKeys: new Set(),
+  });
+  assert.deepEqual(search, [{ key: "page", value: "2" }, { key: "limit", value: "12" }]);
+  const sameKey = filters.buildStorefrontFilterInput({ base: { category_id: 4 }, searchParams: { category_id: "9" }, allowedKeys: new Set(["category_id"]) });
+  assert.deepEqual(sameKey, [{ key: "category_id", value: "4" }]);
+});

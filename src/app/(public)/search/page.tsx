@@ -110,6 +110,8 @@ export default async function SearchPage({
       ...resolveSortToStorefrontFilters(sort),
     },
     searchParams: params || {},
+    // The general search has no filter menus: links with extra parameters still load.
+    allowedKeys: new Set<string>(),
   });
 
   let data: ProductsResponse | null = null;

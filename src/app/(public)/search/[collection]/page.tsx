@@ -156,6 +156,12 @@ export default async function CategoryPage({
   const parsedPage = page ? parseInt(page, 10) : 1;
   const currentPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
+  const filterCodes = new Set<string>(
+    (filterOptionsData?.getFilterAttribute?.filterAttributes || [])
+      .map((attr: { code?: unknown }) => (typeof attr?.code === "string" ? attr.code : ""))
+      .filter((code: string) => code !== "" && code !== "price")
+  );
+
   const input = buildStorefrontFilterInput({
     base: {
         page: currentPage,
@@ -165,6 +171,7 @@ export default async function CategoryPage({
       ...resolveSortToStorefrontFilters(sort),
     },
     searchParams: resolvedParams || {},
+    allowedKeys: filterCodes,
   });
 
   let data: ProductsResponse | null = null;

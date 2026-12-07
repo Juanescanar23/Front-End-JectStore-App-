@@ -26,7 +26,7 @@ export async function createUser(formData: RegisterInputs) {
     const { firstName, lastName, email, password, passwordConfirmation } =
       formData;
 
-    const user = await createUserToLogin({
+    const { verificationRequired } = await createUserToLogin({
       firstName,
       lastName,
       email,
@@ -37,12 +37,14 @@ export async function createUser(formData: RegisterInputs) {
     return {
       error: {},
       success: true,
-      customer: user,
+      verificationRequired,
+      customer: {},
     };
   } catch (err: any) {
     return {
-      error: { message: err?.message || "An error occurred" },
+      error: { message: err?.message || "No pudimos crear tu cuenta. Inténtalo de nuevo." },
       success: false,
+      verificationRequired: false,
       customer: {},
     };
   }
@@ -53,7 +55,7 @@ export async function recoverPassword(formData: {
   email: string;
 }): Promise<RecoverPasswordFormState> {
 
-  const result = await recoverUserLogin({ email: formData.email }) as any;
+  const result = await recoverUserLogin({ email: String(formData.email ?? "").trim() }) as any;
 
   if (isObject(result?.error)) {
     const error = result.error as Record<string, unknown>;
@@ -61,20 +63,19 @@ export async function recoverPassword(formData: {
       errors: {
         apiRes: {
           status: false,
-          msg: (error?.message as string) ?? "Something went wrong",
+          msg: (error?.message as string) ?? "No pudimos enviar el correo. Inténtalo de nuevo.",
         },
       },
     };
   }
 
   const body = result?.body;
-  const createForgotPassword = body?.data?.createForgotPassword;
-  const forgotPassword = createForgotPassword?.forgotPassword;
+  const forgotPassword = body?.data?.forgotPassword;
 
   return {
     success: {
       status: forgotPassword?.success ?? false,
-      msg: "Recovery email sent successfully.",
+      msg: "Si el correo tiene una cuenta, te enviamos un enlace para cambiar la contraseña.",
     },
   };
 }
@@ -92,29 +93,30 @@ export async function userSubscribe(
     email: typeof email === "string" ? email.trim() : "",
   };
 
+  if (!data.email) {
+    return { errors: { apiRes: { status: false, msg: "Escribe tu correo." } } };
+  }
+
   try {
     const result = await subsCribeUser(data) as Record<string, unknown>;
+    const body = result?.body as Record<string, unknown> | undefined;
+    const bodyData = body?.data as Record<string, unknown> | undefined;
+    const subscribe = bodyData?.subscribe as Record<string, unknown> | undefined;
 
-    if (result?.error) {
-      const error = result.error as Record<string, unknown>;
-      return {
-        errors: {
-          apiRes: {
-            status: false,
-            msg: (error.message as string) || "Something went wrong",
-          },
-        },
-      };
+    if (subscribe?.success === true) {
+      return { errors: { apiRes: { status: true, msg: "Listo, te suscribiste." } } };
     }
 
-    const body = result?.body as Record<string, unknown>;
-    const bodyData = body?.data as Record<string, unknown>;
-
+    // The store answers in English; the buyer reads Spanish.
+    const error = (result?.error ?? result) as Record<string, unknown> | undefined;
+    const raw = typeof error?.message === "string" ? error.message : "";
     return {
       errors: {
         apiRes: {
-          status: true,
-          msg: (bodyData?.message as string) || "Subscription successful!",
+          status: false,
+          msg: /already|ya est/i.test(raw)
+            ? "Este correo ya está suscrito."
+            : "No pudimos registrar tu correo. Inténtalo de nuevo.",
         },
       },
     };
@@ -123,7 +125,7 @@ export async function userSubscribe(
       errors: {
         apiRes: {
           status: false,
-          msg: "Unexpected error occurred. Please try again.",
+          msg: "No pudimos completar la acción. Inténtalo de nuevo.",
         },
       },
     };
