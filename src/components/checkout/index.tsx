@@ -9,19 +9,21 @@ import Stepper from "./stepper";
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useAddressesFromApi } from "@utils/helper";
 import { useScrollToTop } from "@/utils/hooks/useScrollTo";
+import { canReviewClassicPayment } from "@/utils/checkout-gateway";
 import "./checkout-theme.css";
 
 
 
 interface CheckOutProps {
   step: string;
+  paymentNotice?: string | null;
 }
 
 const subscribeToHydration = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
-const CheckOut = ({ step }: CheckOutProps) => {
+const CheckOut = ({ step, paymentNotice }: CheckOutProps) => {
   // Cookies and localStorage are unavailable in SSR. Keep the first hydration
   // render identical before mounting the browser-dependent checkout steps.
   const hydrated = useSyncExternalStore(subscribeToHydration, getClientSnapshot, getServerSnapshot);
@@ -34,6 +36,7 @@ const CheckOut = ({ step }: CheckOutProps) => {
   const selectedShippingRateTitle = cartItems?.selectedShippingRateTitle || cartItems?.selectedShippingRate;
   const selectedPayment = cartItems?.paymentMethod;
   const selectedPaymentTitle = cartItems?.paymentMethodTitle;
+  const currentStep = step === "review" && !canReviewClassicPayment(selectedPayment) ? "payment" : step;
   const [isOpen, setIsOpen] = useState(!selectedPayment);
   useScrollToTop();
 
@@ -53,17 +56,20 @@ const CheckOut = ({ step }: CheckOutProps) => {
           {showLoading ? (
             <CheckoutSkeleton />
           ) : (
-            <Stepper
-              billingAddress={billingAddress}
-              currentStep={step}
-              selectedPayment={selectedPayment}
-              selectedPaymentTitle={selectedPaymentTitle}
-              selectedShippingRate={selectedShippingRate}
-              selectedShippingRateTitle={selectedShippingRateTitle}
-              shippingAddress={shippingAddress}
-              setIsOpen={setIsOpen}
-              isOpen={isOpen}
-            />
+            <>
+              {paymentNotice && <p role="status" className="mb-4 text-sm text-sf-muted">{paymentNotice}</p>}
+              <Stepper
+                billingAddress={billingAddress}
+                currentStep={currentStep}
+                selectedPayment={selectedPayment}
+                selectedPaymentTitle={selectedPaymentTitle}
+                selectedShippingRate={selectedShippingRate}
+                selectedShippingRateTitle={selectedShippingRateTitle}
+                shippingAddress={shippingAddress}
+                setIsOpen={setIsOpen}
+                isOpen={isOpen || Boolean(paymentNotice)}
+              />
+            </>
           )}
         </div>
       </div>

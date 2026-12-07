@@ -1,12 +1,12 @@
 import CheckOut from "@/components/checkout";
+import { checkoutPaymentReturnNotice } from "@/utils/checkout-gateway";
 
 export default async function Information({
   searchParams,
 }: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const { step = "email" } = (await searchParams) as { [key: string]: string };
-  return <CheckOut
-    step={step}
-     />;
+  const { step, payment } = (await searchParams) ?? {};
+  return <CheckOut step={typeof step === "string" ? step : "email"}
+    paymentNotice={checkoutPaymentReturnNotice(payment)} />;
 }

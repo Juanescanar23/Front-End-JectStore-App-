@@ -51,6 +51,8 @@ function load(file, dependencies, exportName = "default", globals = {}) {
   return exportName === null ? fixture.exports : fixture.exports[exportName];
 }
 
+const gatewayContracts = load("src/utils/checkout-gateway.ts", {}, null);
+
 function checkout(step, isLoading = false) {
   const component = load(checkoutFile, {
     "react/jsx-runtime": jsx,
@@ -63,6 +65,7 @@ function checkout(step, isLoading = false) {
     "./stepper": { default: "Stepper", __esModule: true },
     "@utils/helper": { useAddressesFromApi: () => ({ billingAddress: null, shippingAddress: null }) },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
     "./CheckoutLocationsProvider": { CheckoutLocationsProvider: ({ children }) => children },
     "./checkout-theme.css": {},
   });
@@ -170,6 +173,7 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "@/utils/checkout-gateway": gatewayContracts,
     "@/providers/StorefrontCurrencyProvider": { useStorefrontCountry: () => null },
     "@/utils/storefront-market": market,
     "../CheckoutLocationsProvider": { useCheckoutLocations: () => ({ locations: { countries: [], states: {} }, locationsLoading: false, locationsError: false, retryLocations() {} }) },
@@ -261,6 +265,7 @@ function hydrationMarkup({ phase = "server", guest = false, email = null, cached
     "./stepper": interop(Stepper),
     "@utils/helper": { useAddressesFromApi() { useAddress(); return { billingAddress: null, shippingAddress: null }; } },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
     "./CheckoutLocationsProvider": { CheckoutLocationsProvider: ({ children }) => children },
     "./checkout-theme.css": {},
   });

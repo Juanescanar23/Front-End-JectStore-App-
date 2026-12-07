@@ -15,7 +15,7 @@ const routes = [
   "checkout/savePayment", "checkout/saveShipping", "checkout/shippingMethods", "checkout/cod/order",
 ];
 const legacy500 = new Set(["checkout/saveAddress", "checkout/shippingMethods", "checkout/cod/order"]);
-const body = { cartId: 1, guestCartToken: "synthetic-guest-merge-proof", cartItemId: 2, productId: 3, quantity: 1, useForShipping: true, mode: "single", product_id: 3, shipping_address: { name: "Synthetic fixture", address1: "", city_id: "fixture", country_code: "CO", region_id: "fixture" } };
+const body = { cartId: 1, guestCartToken: "synthetic-guest-merge-proof", cartItemId: 2, productId: 3, quantity: 1, useForShipping: true, paymentMethod: "cashondelivery", mode: "single", product_id: 3, shipping_address: { name: "Synthetic fixture", address1: "", city_id: "fixture", country_code: "CO", region_id: "fixture" } };
 
 function loader(mocks = {}, exposeCod = false) {
   const cache = new Map();
@@ -93,11 +93,12 @@ for (const route of routes) {
     assert.equal(h.networkCalls(), 0);
   });
 
-  test(`actual ${route} handler preserves its legacy commercial-error contract`, async t => {
+  const commercialStatusLabel = route === "checkout/savePayment" ? "returns a checkout validation status" : "preserves its legacy commercial-error contract";
+  test(`actual ${route} handler ${commercialStatusLabel}`, async t => {
     const error = new Error("Synthetic commercial validation"); error.cause = { message: "Synthetic commercial validation" };
     const h = harness(t, error);
     const response = await h.load(`src/app/api/${route}/route.ts`).POST(new Request(`http://tenant-a.test/api/${route}`, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }));
-    assert.equal(response.status, legacy500.has(route) ? 500 : 200);
+    assert.equal(response.status, route === "checkout/savePayment" ? 422 : legacy500.has(route) ? 500 : 200);
     assert.equal(response.headers.has("retry-after"), false);
     assert.equal((await response.text()).includes(message), false);
     assert.equal(h.networkCalls(), 0);

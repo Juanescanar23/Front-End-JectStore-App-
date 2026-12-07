@@ -4,6 +4,7 @@ import { CheckoutPaymentMethodsOperation } from "@/types/checkout/type";
 import { bagistoFetch } from "@/utils/bagisto";
 import { isBagistoError } from "@/utils/type-guards";
 import { getAuthToken } from "@/utils/helper";
+import { admitsClassicPayment } from "@/utils/server/checkout-gateway-admission";
 
 export async function POST(req: Request) {
   try {
@@ -16,12 +17,10 @@ export async function POST(req: Request) {
       guestToken,
     });
 
-    return Response.json(
-      {
-        data: response?.body?.data?.collectionPaymentMethods,
-      },
-      { status: 200 }
-    );
+    const methods = response.body?.data?.collectionPaymentMethods;
+    return Response.json({
+      data: Array.isArray(methods) ? methods.filter((entry) => admitsClassicPayment(entry?.method, req.headers)) : methods,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const unavailable = storefrontUnavailableResponse(error);
     if (unavailable) return unavailable;

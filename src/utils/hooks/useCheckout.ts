@@ -12,6 +12,7 @@ import { ORDER_ID, IS_GUEST } from "@/utils/constants";
 import { isCheckoutAddressSaveSuccessful } from "@/utils/checkout-address-location";
 import { useRef } from "react";
 import { createCheckoutSubmissionGuard } from "@/utils/checkout-submit";
+import { checkoutGatewayPath, checkoutGatewayUrl } from "@/utils/checkout-gateway";
 
 export interface InputDataTypes {
   input: {
@@ -30,23 +31,6 @@ interface savePaymentMethodsTypes {
   token: string;
   paymentMethod: string;
 }
-
-const getSafePaymentGatewayUrl = (value: unknown): string | null => {
-  if (typeof value !== "string") return null;
-
-  const candidate = value.trim();
-  if (!candidate) return null;
-
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "https:") return null;
-
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-};
-
 
 export const useCheckout = () => {
   const router = useRouter();
@@ -196,30 +180,26 @@ export const useCheckout = () => {
             Authorization: `Bearer ${token}`,
           },
         }),
-      onSuccess: (response) => {
+      onSuccess: (response, { paymentMethod }) => {
         const responseData = response?.data?.createCheckoutPaymentMethod?.checkoutPaymentMethod;
-        const paymentGatewayUrl = getSafePaymentGatewayUrl(responseData?.paymentGatewayUrl);
-
-        if (isObject(responseData)) {
-          showToast(responseData?.message as string, "success");
-          queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
-
-          if (paymentGatewayUrl) {
-            window.location.assign(paymentGatewayUrl);
-            return;
-          }
-
-          if (typeof responseData?.paymentGatewayUrl === "string" && responseData?.paymentGatewayUrl.trim() !== "") {
-            showToast("La URL de pago recibida no es segura.", "warning");
-          }
-
-          router.replace("/checkout?step=review");
-        } else {
-          showToast(response?.error?.message as string, "warning");
+        if (responseData?.success !== true) {
+          showToast("No pudimos guardar el método de pago. Intenta de nuevo.", "warning");
+          return;
         }
+
+        if (checkoutGatewayPath(paymentMethod)) {
+          const paymentGatewayUrl = checkoutGatewayUrl(paymentMethod, responseData.paymentGatewayUrl);
+          if (paymentGatewayUrl) window.location.assign(paymentGatewayUrl);
+          else showToast("No pudimos abrir el pago. Tu carrito sigue disponible.", "warning");
+          return;
+        }
+
+        showToast("Método de pago guardado.", "success");
+        queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
+        router.replace("/checkout?step=review");
       },
-      onError: (error) => {
-        showToast(error?.message as string, "danger");
+      onError: () => {
+        showToast("No pudimos guardar el método de pago. Intenta de nuevo.", "danger");
       },
     }
   );
