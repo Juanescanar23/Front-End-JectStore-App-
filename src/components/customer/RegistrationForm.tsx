@@ -42,7 +42,12 @@ export default function RegistrationForm() {
     await createUser(data)
       .then((res) => {
         if (res?.success) {
-          showToast("Usuario creado correctamente", "success");
+          showToast(
+            res.verificationRequired
+              ? "Tu cuenta quedó creada. Revisa tu correo para confirmarla."
+              : "Tu cuenta quedó creada. Ya puedes ingresar.",
+            "success"
+          );
           router.replace("/customer/login");
         } else {
           showToast(res?.error?.message || "No se pudo crear el usuario", "warning");
