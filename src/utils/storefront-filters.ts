@@ -6,6 +6,9 @@ export type StorefrontFilterInput = {
 };
 
 const RESERVED_QUERY_PARAMS = new Set(["q", "page", "sort"]);
+/** Added by Instagram, Facebook, Google, TikTok and newsletters; never a catalogue filter. */
+const TRACKING_QUERY_PARAM = /^(utm_[a-z0-9_]*|fbclid|gclid|gbraid|wbraid|dclid|msclkid|ttclid|twclid|igshid|yclid|srsltid|mc_cid|mc_eid|ref|_ga|_gl|li_fat_id)$/i;
+const FILTER_KEY = /^[a-z][a-z0-9_]{0,63}$/;
 
 const SORT_TO_FILTER_MAP: Record<string, { sort: string; order: string }> = {
   "name-asc": { sort: "name", order: "asc" },
@@ -60,7 +63,7 @@ export const buildStorefrontFilterInput = ({
   Object.entries(base).forEach(([key, value]) => appendFilter(map, key, value));
 
   Object.entries(searchParams).forEach(([key, value]) => {
-    if (reserved.has(key)) return;
+    if (reserved.has(key) || TRACKING_QUERY_PARAM.test(key) || !FILTER_KEY.test(key)) return;
     appendFilter(map, key, value);
   });
 

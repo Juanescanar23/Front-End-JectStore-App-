@@ -119,7 +119,7 @@ export const useCheckout = () => {
       });
     },
     onError: (error) => {
-      showToast(error?.message || "Something went wrong", "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
     },
   });
 
@@ -131,14 +131,14 @@ export const useCheckout = () => {
 
       const response = await getShippingRates({ token });
       if (Array.isArray(response?.data)) {
-        showToast("Shipping rates loaded", "success");
+        showToast("Opciones de envío listas.", "success");
       } else {
-        showToast("No shipping rates found", "warning");
+        showToast("No hay opciones de envío para esta dirección. Revisa la dirección o escríbele a la tienda.", "warning");
       }
 
       return response;
     } catch (error: any) {
-      showToast(error?.message || "Something went wrong", "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
       throw error;
     }
   };
@@ -164,11 +164,11 @@ export const useCheckout = () => {
         queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
         router.replace("/checkout?step=payment");
       } else {
-        showToast(response?.error?.message as string, "warning");
+        showToast((response?.error?.message as string) || "No pudimos completar este paso. Inténtalo de nuevo.", "warning");
       }
     },
     onError: (error) => {
-      showToast(error?.message as string, "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
     },
   });
 
@@ -215,11 +215,11 @@ export const useCheckout = () => {
 
           router.replace("/checkout?step=review");
         } else {
-          showToast(response?.error?.message as string, "warning");
+          showToast((response?.error?.message as string) || "No pudimos completar este paso. Inténtalo de nuevo.", "warning");
         }
       },
       onError: (error) => {
-        showToast(error?.message as string, "danger");
+        showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
       },
     }
   );
@@ -255,11 +255,11 @@ export const useCheckout = () => {
         router.replace("/success");
       }
       else {
-        showToast(response?.error?.message as string, "warning");
+        showToast((response?.error?.message as string) || "No pudimos completar este paso. Inténtalo de nuevo.", "warning");
       }
     },
     onError: (error) => {
-      showToast(error?.message as string, "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
     },
   });
 
@@ -268,8 +268,11 @@ export const useCheckout = () => {
     return await submitOnce("order", async () => {
       const response = await placeOrder({ token: token || "" });
 
+      // Only a placed order ends the guest cart; a failed attempt keeps the cart and the address.
+      const checkoutOrder = response?.data?.createCheckoutOrder?.checkoutOrder;
+      const placed = Boolean(checkoutOrder && typeof checkoutOrder === "object" && checkoutOrder.orderId);
       const isGuest = getCookie(IS_GUEST);
-      if (isGuest === "true") {
+      if (placed && isGuest === "true") {
         await resetGuestToken();
       }
       return response;

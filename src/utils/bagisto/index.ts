@@ -319,7 +319,7 @@ export async function logoutUser() {
   } catch (error: unknown) {
     return {
       success: false,
-      message: error instanceof Error ? error.message : "Something went wrong",
+      message: error instanceof Error ? error.message : "No pudimos completar la acción. Inténtalo de nuevo.",
     };
   }
 }

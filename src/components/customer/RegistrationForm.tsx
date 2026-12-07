@@ -6,7 +6,8 @@ import { SubmitHandler, useForm } from "react-hook-form";
 import InputText from "@components/common/form/Input";
 import { useCustomToast } from "@/utils/hooks/useToast";
 import { useRouter } from "next/navigation";
-import { EMAIL_REGEX, SIGNUP_IMG, IS_VALID_INPUT } from "@utils/constants";
+import { EMAIL_REGEX, SIGNUP_IMG } from "@utils/constants";
+import { CHECKOUT_NAME_MAX_LENGTH, isValidCheckoutPersonName } from "@/utils/checkout-address-location";
 import { createUser } from "@utils/actions";
 import { Button } from "@components/common/button/Button";
 
@@ -74,10 +75,8 @@ export default function RegistrationForm() {
               <InputText
                 {...register("firstName", {
                   required: "El nombre es obligatorio",
-                  pattern: {
-                    value: IS_VALID_INPUT,
-                    message: "Nombre inválido",
-                  },
+                  maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+                  validate: (value) => isValidCheckoutPersonName(value) || "Escribe tu nombre con letras; puedes usar tildes, ñ, espacios, apóstrofo o guion",
                 })}
                 className="w-full"
                 errorMsg={
@@ -95,10 +94,8 @@ export default function RegistrationForm() {
                 {...register("lastName",
                   {
                     required: "El apellido es obligatorio",
-                    pattern: {
-                      value: IS_VALID_INPUT,
-                      message: "Apellido inválido",
-                    },
+                    maxLength: { value: CHECKOUT_NAME_MAX_LENGTH, message: "Máximo 100 caracteres" },
+                    validate: (value) => isValidCheckoutPersonName(value) || "Escribe tu apellido con letras; puedes usar tildes, ñ, espacios, apóstrofo o guion",
                   })}
                 className="w-full"
                 errorMsg={
