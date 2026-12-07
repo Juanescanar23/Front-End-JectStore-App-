@@ -30,7 +30,7 @@ export default function CheckoutCart({ cartItems, selectedShippingRate: _id }: {
                   Tu pedido
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-sf-muted">
-                  {cart.length} {cart.length === 1 ? "producto" : "productos"} listos para compra.
+                  {cart.length} {cart.length === 1 ? "producto listo" : "productos listos"} para comprar
                 </p>
               </div>
 

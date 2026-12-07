@@ -4,6 +4,7 @@ import CheckoutSkeleton from "../common/skeleton/CheckoutSkeleton";
 import { CartSkeleton } from "../common/skeleton/ProductCartSkeleton";
 import { useCartDetail } from "@/utils/hooks/useCartDetail";
 import CheckoutCart from "./checkout-cart/CheckoutCart";
+import { CheckoutLocationsProvider } from "./CheckoutLocationsProvider";
 import Stepper from "./stepper";
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useAddressesFromApi } from "@utils/helper";
@@ -83,4 +84,6 @@ const CheckOut = ({ step }: CheckOutProps) => {
   );
 };
 
-export default CheckOut;
+export default function CheckoutWithLocations(props: CheckOutProps) {
+  return <CheckoutLocationsProvider><CheckOut {...props} /></CheckoutLocationsProvider>;
+}
