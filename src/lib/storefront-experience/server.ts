@@ -5,7 +5,7 @@ import { EXPERIENCE_CONTEXT_HEADER, takeExperience } from "./request-context";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
   experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience,
-  PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError,
+  PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError, usesNextCheckoutForStagingQa,
 } from "./runtime";
 
 /** React memoizes one immutable release for the entire RSC request/shell. */
