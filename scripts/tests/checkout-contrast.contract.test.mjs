@@ -63,9 +63,11 @@ function checkout(step, isLoading = false) {
     "./stepper": { default: "Stepper", __esModule: true },
     "@utils/helper": { useAddressesFromApi: () => ({ billingAddress: null, shippingAddress: null }) },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "./CheckoutLocationsProvider": { CheckoutLocationsProvider: ({ children }) => children },
     "./checkout-theme.css": {},
   });
-  return component({ step });
+  const checkout = component({ step }).props.children;
+  return checkout.type(checkout.props);
 }
 
 const input = load(inputFile, {
@@ -167,6 +169,7 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "../CheckoutLocationsProvider": { useCheckoutLocations: () => ({ locations: { countries: [], states: {} }, locationsLoading: false, locationsError: false, retryLocations() {} }) },
     "@components/common/form/Input": interop(inputComponent),
     "@components/theme/ui/element/Checkbox": interop(checkboxComponent),
     "./ProceedToCheckout": { ProceedToCheckout: proceedComponent },
@@ -255,6 +258,7 @@ function hydrationMarkup({ phase = "server", guest = false, email = null, cached
     "./stepper": interop(Stepper),
     "@utils/helper": { useAddressesFromApi() { useAddress(); return { billingAddress: null, shippingAddress: null }; } },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "./CheckoutLocationsProvider": { CheckoutLocationsProvider: ({ children }) => children },
     "./checkout-theme.css": {},
   });
   const client = new reactQuery.QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -442,6 +446,7 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
   }, null);
   const prices = load("src/components/theme/ui/Price.tsx", {
     ...sharedReact, "@/utils/storefront-money": money, "@/providers/StorefrontCurrencyProvider": currency,
+    "@/components/checkout/CheckoutLocationsProvider": { useCheckoutStoreCountry: () => undefined },
   }, "Price");
   const deps = { ...sharedReact,
     "@/utils/constants": { DEFAULT_OPTION: "Default" },

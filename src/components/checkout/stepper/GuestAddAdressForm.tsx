@@ -3,15 +3,16 @@ import { FC, useState, useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AddressDataTypes } from "@/types/types";
 import { EMAIL, getLocalStorage } from "@/store/local-storage";
-import { IS_VALID_ADDRESS, IS_VALID_PHONE, IS_VALID_INPUT } from "@/utils/constants";
+import { IS_VALID_PHONE, IS_VALID_INPUT } from "@/utils/constants";
 import { isObject } from "@/utils/type-guards";
 import { useCheckout } from "@utils/hooks/useCheckout";
 import InputText from "@components/common/form/Input";
 import { ProceedToCheckout } from "./ProceedToCheckout";
+import { useCheckoutLocations } from "../CheckoutLocationsProvider";
 import CheckBox from "@components/theme/ui/element/Checkbox";
 import { useDispatch } from "react-redux";
 import { setCheckoutAddresses } from "@/store/slices/cart-slice";
-import { checkoutCountryCode, checkoutLocationAfterCountryChange, checkoutLocationError, checkoutLocationForReset, checkoutRegionCode, isCheckoutAddressSaveSuccessful, isValidCheckoutCity, normalizeCheckoutCity, type CheckoutLocations } from "@/utils/checkout-address-location";
+import { CHECKOUT_ADDRESS_MAX_LENGTH, checkoutCountryCode, checkoutLocationAfterCountryChange, checkoutLocationError, checkoutLocationForReset, checkoutPostcodeRequired, checkoutRegionCode, isCheckoutAddressSaveSuccessful, isValidCheckoutAddress, isValidCheckoutCity, normalizeCheckoutCity } from "@/utils/checkout-address-location";
 
 
 export const GuestAddAdressForm: FC<{
@@ -26,10 +27,7 @@ export const GuestAddAdressForm: FC<{
   );
   const [shippingAddress, setShippingAddress] =
     useState<AddressDataTypes | null>(initialShipping ?? null);
-  const [locations, setLocations] = useState<CheckoutLocations>({ countries: [], states: {} });
-  const [locationsLoading, setLocationsLoading] = useState(true);
-  const [locationsError, setLocationsError] = useState(false);
-  const [locationAttempt, setLocationAttempt] = useState(0);
+  const { locations, locationsLoading, locationsError, retryLocations } = useCheckoutLocations();
 
   const {
     register,
@@ -76,23 +74,17 @@ export const GuestAddAdressForm: FC<{
   const shippingCountry = useWatch({ control, name: "shipping.country" });
   const billingState = useWatch({ control, name: "billing.state" });
   const shippingState = useWatch({ control, name: "shipping.state" });
+  const billingPostcodeRequired = checkoutPostcodeRequired(billingCountry, locations);
+  const shippingPostcodeRequired = checkoutPostcodeRequired(shippingCountry, locations);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    fetch("/api/checkout/locations", { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("locations-unavailable");
-        const data = await response.json() as CheckoutLocations;
-        if (!Array.isArray(data.countries) || data.countries.length === 0 || !data.states) throw new Error("locations-unavailable");
-        if (active) { setLocations(data); setLocationsLoading(false); setLocationsError(false); }
-      })
-      .catch(() => {
-        if (active) { setLocationsError(true); setLocationsLoading(false); }
-      });
-    return () => { active = false; clearTimeout(timeout); controller.abort(); };
-  }, [locationAttempt]);
+    for (const field of ["billing.country", "shipping.country"] as const) {
+      const state = getFieldState(field);
+      if (locations.storeCountry && !getValues(field) && !state.isDirty && !state.isTouched) {
+        setValue(field, locations.storeCountry);
+      }
+    }
+  }, [locations.storeCountry, billingCountry, shippingCountry, getFieldState, getValues, setValue]);
 
   useEffect(() => {
     if (initialBilling || initialShipping) {
@@ -159,7 +151,7 @@ export const GuestAddAdressForm: FC<{
       billingFirstName: billing.firstName,
       billingLastName: billing.lastName,
       billingEmail: billing.email ?? email ?? "",
-      billingAddress: billing.address,
+      billingAddress: billing.address.trim(),
       billingCity: billing.city,
       billingCountry: checkoutCountryCode(billing.country),
       billingState: checkoutRegionCode(billing.country, billing.state, locations),
@@ -173,7 +165,7 @@ export const GuestAddAdressForm: FC<{
       payload.shippingFirstName = shipping.firstName;
       payload.shippingLastName = shipping.lastName;
       payload.shippingEmail = shipping.email ?? email ?? "";
-      payload.shippingAddress = shipping.address;
+      payload.shippingAddress = shipping.address.trim();
       payload.shippingCity = shipping.city;
       payload.shippingCountry = checkoutCountryCode(shipping.country);
       payload.shippingState = checkoutRegionCode(shipping.country, shipping.state, locations);
@@ -413,7 +405,7 @@ export const GuestAddAdressForm: FC<{
     <form className="my-5" onSubmit={handleSubmit(addGuestAddress)}>
       {locationsError && <div className="my-4 text-sm text-sf-error" role="alert">
         No pudimos cargar los países y estados. Tus datos siguen en el formulario.{" "}
-        <button type="button" className="underline hover:text-sf-link-hover focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2" onClick={() => { setLocationsLoading(true); setLocationsError(false); setLocationAttempt((attempt) => attempt + 1); }}>Reintentar</button>
+        <button type="button" className="underline hover:text-sf-link-hover focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2" onClick={retryLocations}>Reintentar</button>
       </div>}
       <div className="my-7 grid grid-cols-6 gap-4">
         <InputText
@@ -463,11 +455,9 @@ export const GuestAddAdressForm: FC<{
         <InputText
           {...register("billing.address", {
             required: "La dirección es obligatoria",
-            pattern: {
-              value: IS_VALID_ADDRESS,
-              message: "Dirección inválida",
-            },
+            validate: (value) => isValidCheckoutAddress(value) || "Dirección inválida",
           })}
+          maxLength={CHECKOUT_ADDRESS_MAX_LENGTH}
           className="col-span-6 mb-4"
           errorMsg={errors?.billing?.address?.message}
           label="Dirección *"
@@ -490,7 +480,7 @@ export const GuestAddAdressForm: FC<{
         />
         <InputText
           {...register("billing.postcode", {
-            required: "El código postal es obligatorio",
+            required: billingPostcodeRequired && "El código postal es obligatorio",
             pattern: {
               value: IS_VALID_INPUT,
               message: "Código postal inválido",
@@ -498,7 +488,7 @@ export const GuestAddAdressForm: FC<{
           })}
           className="col-span-6 xxs:col-span-3"
           errorMsg={errors?.billing?.postcode?.message}
-          label="Código postal *"
+          label={billingPostcodeRequired ? "Código postal *" : "Código postal (opcional)"}
           tone="surface"
           autoComplete="section-billing postal-code"
           size="md"
@@ -579,11 +569,9 @@ export const GuestAddAdressForm: FC<{
           <InputText
             {...register("shipping.address", {
               required: "La dirección es obligatoria",
-              pattern: {
-                value: IS_VALID_ADDRESS,
-                message: "Dirección inválida",
-              },
+              validate: (value) => isValidCheckoutAddress(value) || "Dirección inválida",
             })}
+            maxLength={CHECKOUT_ADDRESS_MAX_LENGTH}
             className="col-span-6 mb-4"
             errorMsg={errors?.shipping?.address?.message}
             label="Dirección *"
@@ -606,7 +594,7 @@ export const GuestAddAdressForm: FC<{
           />
           <InputText
             {...register("shipping.postcode", {
-              required: "El código postal es obligatorio",
+              required: shippingPostcodeRequired && "El código postal es obligatorio",
               pattern: {
                 value: IS_VALID_INPUT,
                 message: "Código postal inválido",
@@ -614,7 +602,7 @@ export const GuestAddAdressForm: FC<{
             })}
             className="col-span-3"
             errorMsg={errors?.shipping?.postcode?.message}
-            label="Código postal *"
+            label={shippingPostcodeRequired ? "Código postal *" : "Código postal (opcional)"}
             tone="surface"
             autoComplete="section-shipping postal-code"
             size="md"

@@ -41,6 +41,7 @@ const provider = load("src/providers/StorefrontCurrencyProvider.tsx", {
 });
 const { Price } = load("src/components/theme/ui/Price.tsx", {
   "react/jsx-runtime": jsxRuntime,
+  "@/components/checkout/CheckoutLocationsProvider": { useCheckoutStoreCountry: () => undefined },
   "@/providers/StorefrontCurrencyProvider": provider,
   "@/utils/storefront-money": money,
 });

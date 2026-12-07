@@ -225,7 +225,7 @@ test("real hook success callback navigates only on explicit success and shows va
     const notices = [], navigation = [], invalidations = [];
     const callback = arrowFromSource("src/utils/hooks/useCheckout.ts", "saveAddressToCheckout", {
       isCheckoutAddressSaveSuccessful: helper.isCheckoutAddressSaveSuccessful,
-      showToast: (...args) => notices.push(args), router: { replace: (value) => navigation.push(value) },
+      showToast: (...args) => notices.push(args), router: { replace: (path) => navigation.push(path) },
       queryClient: { invalidateQueries: (value) => invalidations.push(value) },
     }, "onSuccess");
     callback(result);
@@ -253,13 +253,39 @@ test("real guest submit preserves fields and summary state on failure, then summ
       setBillingAddress: (value) => changes.push(["billing", value]), setShippingAddress: (value) => changes.push(["shipping", value]),
       setIsOpen: (value) => changes.push(["open", value]), console: { error: () => assert.fail("Unexpected handler failure") },
     });
-    const fields = { billing: { firstName: "DEMO", country: "CO", state: "Bogotá D.C.", phone: "2025550143" }, shipping: {}, useForShipping: true };
+    const fields = { billing: { firstName: "DEMO", address: "Calle 100 # 10-20", country: "CO", state: "Bogotá D.C.", phone: "2025550143" }, shipping: {}, useForShipping: true };
     const before = JSON.stringify(fields);
     await action(fields);
     assert.equal(JSON.stringify(fields), before);
+    assert.equal(submitted[0].billingAddress, "Calle 100 # 10-20");
     assert.equal(submitted[0].billingCountry, "CO");
     assert.equal(submitted[0].billingState, "DC");
     assert.equal(submitted[0].billingPhoneNumber, "2025550143");
     assert.equal(changes.length, result === addressResult ? 4 : 0);
+  }
+});
+
+test("checkout uses the store country and Spanish labels with postcode rules from Laravel", () => {
+  const result = helper.parseCheckoutLocations({
+    store_country: "CO",
+    data: [
+      { code: "CO", name: "Colombia", postcode_required: false },
+      { code: "US", name: "United States", postcode_required: true },
+      { code: "AE", name: "United Arab Emirates", postcode_required: false },
+    ],
+  }, { data: {} });
+  assert.equal(result.storeCountry, "CO");
+  assert.equal(result.countries[1].name, "Estados Unidos");
+  assert.equal(helper.checkoutPostcodeRequired("CO", result), false);
+  assert.equal(helper.checkoutPostcodeRequired("AE", result), false);
+  assert.equal(helper.checkoutPostcodeRequired("US", result), true);
+});
+
+test("checkout accepts street punctuation and enforces the same 120-character limit as Laravel", () => {
+  for (const address of ["Calle 100 # 10-20", "Calle 100 No. 10-20", "Calle 100 10 20", "Av. de la Peña 3°/5º, Bogotá", "Á".repeat(120)]) {
+    assert.equal(helper.isValidCheckoutAddress(address), true, address);
+  }
+  for (const address of ["<b>33</b>", "Calle\n100", "🙂", "Á".repeat(121), ""]) {
+    assert.equal(helper.isValidCheckoutAddress(address), false);
   }
 });

@@ -236,3 +236,33 @@ test("historical COD orders use their explicit currency only, never the current 
     assert.equal(JSON.stringify(order), before);
   }
 });
+
+test("checkout formats the same amounts using the verified store market", () => {
+  for (const [checkoutCountry, currencyCode, expected] of [
+    ["CO", "COP", "$\u00a03.999.000"],
+    ["US", "USD", "$3,999,000.00"],
+    [null, "COP", "$\u00a03.999.000"],
+  ]) {
+    const load = sourceLoader({ mocks: {
+      "@/components/checkout/CheckoutLocationsProvider": { useCheckoutStoreCountry: () => checkoutCountry },
+    } });
+    const { Price } = load(priceFile);
+    const html = renderToStaticMarkup(React.createElement(Price, { amount: "3999000", currencyCode }));
+    assert.equal(text(html), expected);
+  }
+});
+
+test("checkout uses the singular and plural labels in the desktop and mobile summaries", () => {
+  for (const file of [
+    "src/components/checkout/checkout-cart/CheckoutCart.tsx",
+    "src/components/checkout/checkout-cart/CartItemAccordian.tsx",
+  ]) {
+    const load = commerceLoader();
+    const Summary = load(file).default;
+    const one = renderToStaticMarkup(React.createElement(Summary, { cartItems: cart }));
+    assert.match(text(one), /1 producto listo para comprar/);
+    const two = { ...cart, items: { edges: [cart.items.edges[0], { node: { ...cart.items.edges[0].node, id: 8 } }] } };
+    const plural = renderToStaticMarkup(React.createElement(Summary, { cartItems: two }));
+    assert.match(text(plural), /2 productos listos para comprar/);
+  }
+});

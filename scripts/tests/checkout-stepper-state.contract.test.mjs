@@ -48,6 +48,7 @@ const guest = load("src/components/checkout/stepper/GuestAddAdressForm.tsx", {
   "react-redux": { useDispatch: () => () => {} },
   "@/store/slices/cart-slice": { setCheckoutAddresses: (value) => value },
   "@/utils/checkout-address-location": helpers,
+  "../CheckoutLocationsProvider": { useCheckoutLocations: () => ({ locations: { countries: [], states: {} }, locationsLoading: false, locationsError: false, retryLocations() {} }) },
 }).GuestAddAdressForm;
 const stepper = load("src/components/checkout/stepper/index.tsx", {
   react: { useMemo: (callback) => callback() },
