@@ -20,6 +20,15 @@ const isCodMethod = (method: { method?: string; title?: string }) => {
   );
 };
 
+/**
+ * Online gateways (Mercado Pago, Wompi, Stripe, PayPal) redirect to Laravel routes that the Clásica
+ * cannot complete yet. They stay hidden until the signed-cart hand-off is verified end to end and the
+ * build sets NEXT_PUBLIC_STOREFRONT_ONLINE_GATEWAYS=true. Offline methods and WhatsApp keep working.
+ */
+const ONLINE_GATEWAYS_ENABLED = process.env.NEXT_PUBLIC_STOREFRONT_ONLINE_GATEWAYS === "true";
+const isOnlineGatewayMethod = (method: { method?: string }) =>
+  /^(mercadopago|wompi|stripe|paypal)/i.test(String(method?.method || ""));
+
 type CodConfigResponseLike = CodCheckoutConfigResponse & {
   error?: string;
 };
@@ -48,7 +57,8 @@ const Payment: FC<{
       }),
   });
   const hasPaymentError = isError || Boolean(data?.error) || !Array.isArray(data?.data);
-  const paymentMethods = !hasPaymentError ? data.data : [];
+  const paymentMethods = (!hasPaymentError ? data.data : [])
+    .filter((method: any) => ONLINE_GATEWAYS_ENABLED || !isOnlineGatewayMethod(method));
   const uniqueProductIds = useMemo<number[]>(() => {
     const items = Array.isArray(cart?.items?.edges) ? cart.items.edges : [];
 
@@ -198,7 +208,7 @@ const Payment: FC<{
         <p role="status" className="text-base text-sf-muted">
           {hasPaymentError
             ? "No pudimos consultar los métodos de pago."
-            : "No hay métodos de pago disponibles para este pedido."}{" "}
+            : "No hay métodos de pago disponibles para este pedido. Escríbele a la tienda por WhatsApp para completarlo."}{" "}
           Consultar los métodos no realiza cobros.
         </p>
         <button

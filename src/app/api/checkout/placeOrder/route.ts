@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { storefrontErrorMessage } from "@/utils/storefront-error-message";
 import { storefrontUnavailableResponse } from "@/utils/server/storefront-unavailable";
 import { experienceRequestAuthority } from "@/lib/storefront-experience/runtime";
 import { CREATE_CHECKOUT_ORDER } from "@/graphql";
@@ -97,8 +98,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json(
       {
-        message: "Network error",
-        error: error instanceof Error ? error.message : "Unknown error",
+        message: storefrontErrorMessage(error),
+        error: storefrontErrorMessage(error),
       },
       { status: 500 },
     );

@@ -1,5 +1,6 @@
 import { GET_CHECKOUT_PAYMENT_METHODS } from "@/graphql";
 import { CHECKOUT_WHATSAPP_AVAILABILITY } from "@/graphql/checkout/whatsapp-order";
+import { storefrontErrorMessage } from "@/utils/storefront-error-message";
 import { storefrontUnavailableResponse } from "@/utils/server/storefront-unavailable";
 import { CheckoutPaymentMethodsOperation } from "@/types/checkout/type";
 import { bagistoFetch } from "@/utils/bagisto";
@@ -56,8 +57,8 @@ export async function POST(req: Request) {
 
     return Response.json(
       {
-        message: "Network error",
-        error: error instanceof Error ? error.message : "Unknown error",
+        message: storefrontErrorMessage(error),
+        error: storefrontErrorMessage(error),
       },
       { status: 500 }
     );

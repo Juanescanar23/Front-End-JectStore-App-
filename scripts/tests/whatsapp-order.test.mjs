@@ -47,6 +47,7 @@ test("the real order endpoint scopes creation to the posted cart and keeps the p
     "@/graphql": { CREATE_CHECKOUT_ORDER: "incumbent" },
     "@/graphql/checkout/whatsapp-order": { CREATE_WHATSAPP_ORDER: "whatsapp" },
     "@/utils/server/storefront-unavailable": { storefrontUnavailableResponse: () => null },
+    "@/utils/storefront-error-message": loader()("src/utils/storefront-error-message.ts"),
     "@utils/type-guards": { isBagistoError: () => false },
     "@/utils/helper": { getAuthToken: () => "authorized-cart" },
     "@utils/bagisto": { bagistoFetch: async (options) => {

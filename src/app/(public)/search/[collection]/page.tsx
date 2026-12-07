@@ -132,7 +132,7 @@ export default async function CategoryPage({
     return (
       <CategoryFallback
         title="No pudimos cargar esta categoría"
-        description="La búsqueda por categoría no está disponible temporalmente para este tenant. Puedes volver a la búsqueda general e intentarlo de nuevo."
+        description="No pudimos cargar esta categoría. Puedes ver todos los productos e intentarlo de nuevo en un momento."
       />
     );
   }

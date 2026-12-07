@@ -126,7 +126,7 @@ export default async function SearchPage({
     return (
       <SearchFallback
         title="No pudimos cargar el catálogo"
-        description="La búsqueda del tenant no está disponible temporalmente. Puedes volver al inicio e intentarlo de nuevo en unos minutos."
+        description="No pudimos cargar los productos. Vuelve al inicio e inténtalo de nuevo en unos minutos."
       />
     );
   }

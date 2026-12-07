@@ -1,4 +1,5 @@
 import { CREATE_CHECKOUT_ADDRESS } from "@/graphql";
+import { isPlainGraphqlError, storefrontErrorMessage } from "@/utils/storefront-error-message";
 import { storefrontUnavailableResponse } from "@/utils/server/storefront-unavailable";
 import { CreateCheckoutAddressOperation } from "@/types/checkout/type";
 import { bagistoFetch } from "@/utils/bagisto";
@@ -62,8 +63,8 @@ export async function POST(req: Request) {
     }
 
     return Response.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 },
+      { error: storefrontErrorMessage(error) },
+      { status: isPlainGraphqlError(error) ? 422 : 500 },
     );
   }
 }

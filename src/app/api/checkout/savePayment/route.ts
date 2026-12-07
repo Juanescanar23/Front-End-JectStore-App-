@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPlainGraphqlError, storefrontErrorMessage } from "@/utils/storefront-error-message";
 import { storefrontUnavailableResponse } from "@/utils/server/storefront-unavailable";
 import { bagistoFetch } from "@/utils/bagisto";
 import { isBagistoError } from "@/utils/type-guards";
@@ -39,8 +40,8 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { error: "An unexpected error occurred." },
-      { status: 500 },
+      { error: storefrontErrorMessage(error) },
+      { status: isPlainGraphqlError(error) ? 422 : 500 },
     );
   }
 }
