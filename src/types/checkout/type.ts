@@ -105,6 +105,7 @@ export interface CheckoutPaymentMethodsOperation {
 export interface CheckoutOrder {
   id: string;
   orderId: string;
+  transferInstructions?: string | null;
 }
 export interface CreateCheckoutOrderPayload {
   checkoutOrder: CheckoutOrder;

@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { useMemo } from "react";
-import LogoIcon from "@components/common/icons/LogoIcon";
 import Email from "./Email";
 import { GuestAddAdressForm } from "./GuestAddAdressForm";
 import Shipping from "./shipping";
@@ -9,7 +7,6 @@ import Review from "./review";
 
 
 
-const { SITE_NAME } = process.env;
 
 interface Step {
   id: number;
@@ -25,6 +22,7 @@ interface CheckOutProps {
   currentStep: string;
   selectedPayment?: any;
   selectedPaymentTitle?: string;
+  whatsappCartId?: number;
   isOpen: boolean;
   setIsOpen: (value: boolean) => void;
   selectedShippingRate?: any;
@@ -80,6 +78,7 @@ export default function Stepper(
     selectedShippingRateTitle,
     selectedPayment,
     selectedPaymentTitle,
+    whatsappCartId,
     currentStep,
     isOpen,
     setIsOpen
@@ -137,6 +136,7 @@ export default function Stepper(
           <Review
             billingAddress={billingAddress}
             selectedPaymentTitle={selectedPaymentTitle}
+            whatsappCartId={whatsappCartId}
             selectedShippingRate={selectedShippingRate}
             selectedShippingRateTitle={selectedShippingRateTitle}
             shippingAddress={shippingAddress}
@@ -151,6 +151,7 @@ export default function Stepper(
     selectedShippingRate,
     selectedPayment,
     selectedPaymentTitle,
+    whatsappCartId,
     selectedShippingRateTitle,
     isOpen,
     setIsOpen
@@ -161,14 +162,6 @@ export default function Stepper(
   return (
     <div className="mx-auto w-full">
       <header className="pb-3 sm:pb-6">
-        <Link
-          aria-label={SITE_NAME}
-          className="hidden items-center gap-2 text-sf-content md:pt-1 lg:flex"
-          href="/"
-        >
-          <LogoIcon />
-        </Link>
-
         <div className="mt-0 px-0 py-2 sm:mt-3 sm:px-5 sm:py-5 lg:px-0 lg:py-0">
           <div className="flex flex-col gap-2 sm:gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>

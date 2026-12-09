@@ -8,6 +8,7 @@ export const CREATE_CHECKOUT_ORDER = gql`
       checkoutOrder {
         id
         orderId
+        transferInstructions
       }
     }
   }

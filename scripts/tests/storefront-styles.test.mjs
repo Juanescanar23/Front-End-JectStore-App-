@@ -92,6 +92,10 @@ test("section inspection feedback is preview-only, semantic and does not change 
   const stylesheet = postcss.parse(readFileSync(path.join(root, "src/app/globals.css"), "utf8"));
   const rules = [];
   stylesheet.walkRules((rule) => { if (rule.selector.includes("next-storefront-preview")) rules.push(rule); });
+  const pinned = rules.shift();
+  assert.equal(pinned?.selector, "#next-storefront-preview [data-storefront-pinned]");
+  assert.equal(pinned.parent.type, "root", "Preview positioning must override the layered storefront utilities");
+  assert.deepEqual(pinned.nodes.map(({ prop, value }) => [prop, value]), [["position", "relative"], ["inset", "auto"]]);
   assert.equal(rules.length, 2);
   for (const rule of rules) {
     for (const selector of rule.selectors) assert.ok(selector.startsWith("#next-storefront-preview [data-storefront-section-id]"), "A public page without the preview id must never match");

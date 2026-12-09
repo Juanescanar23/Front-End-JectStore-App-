@@ -1,25 +1,15 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import "server-only";
 
-import { GET_DEFAULT_CHANNEL, graphqlRequest } from "@/graphql";
+import { cache } from "react";
+import { getStorefrontDefaultChannel } from "./storefront-default-channel";
 import { getRequestBaseUrl } from "@/utils/server/request-base-url";
-
-type DefaultChannelSeoResponse = {
-  getDefaultChannel?: {
-    name?: string | null;
-    description?: string | null;
-    logoUrl?: string | null;
-    faviconUrl?: string | null;
-    homeSeo?: {
-      metaTitle?: string | null;
-      metaDescription?: string | null;
-    } | null;
-  } | null;
-};
 
 export type StorefrontSeoPayload = {
   title?: string;
   description?: string;
   image?: string;
+  logo?: string;
   siteName?: string;
 };
 
@@ -42,20 +32,11 @@ const toAbsoluteUrl = (value: string | undefined, baseUrl?: string | null) => {
   return `${baseUrl}${normalizedPath}`;
 };
 
-export async function getStorefrontSeoPayload(): Promise<StorefrontSeoPayload | null> {
+export const getStorefrontSeoPayload = cache(async (): Promise<StorefrontSeoPayload | null> => {
   const baseUrl = await getRequestBaseUrl();
 
   try {
-    const data = await graphqlRequest<DefaultChannelSeoResponse>(
-      GET_DEFAULT_CHANNEL,
-      undefined,
-      {
-        tags: ["channel"],
-        life: "hours",
-      },
-    );
-
-    const channel = data?.getDefaultChannel;
+    const channel = await getStorefrontDefaultChannel();
     if (!channel) return null;
 
     const siteName = normalizeText(channel.name);
@@ -63,10 +44,8 @@ export async function getStorefrontSeoPayload(): Promise<StorefrontSeoPayload | 
     const description =
       normalizeText(channel.homeSeo?.metaDescription) ||
       normalizeText(channel.description);
-    const image = toAbsoluteUrl(
-      normalizeText(channel.logoUrl) || normalizeText(channel.faviconUrl),
-      baseUrl,
-    );
+    const logo = toAbsoluteUrl(normalizeText(channel.logoUrl), baseUrl);
+    const image = logo || toAbsoluteUrl(normalizeText(channel.faviconUrl), baseUrl);
 
     if (!title && !description && !image && !siteName) {
       return null;
@@ -76,10 +55,11 @@ export async function getStorefrontSeoPayload(): Promise<StorefrontSeoPayload | 
       title,
       description,
       image,
+      logo,
       siteName,
     };
   } catch (error) {
-    console.error("Unable to resolve storefront SEO payload:", error);
+    logStorefrontReadFailure("DefaultChannel", error);
     return null;
   }
-}
+});

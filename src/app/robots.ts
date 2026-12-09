@@ -1,12 +1,14 @@
-import type { MetadataRoute } from 'next'
+import type { MetadataRoute } from "next";
+import { getRequestBaseUrl } from "@/utils/server/request-base-url";
  
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const origin = await getRequestBaseUrl();
   return {
     rules: {
       userAgent: '*',
       allow: '/',
       disallow:  ['/customer/*', '/checkout'],
     },
-    sitemap: `${process.env.NEXT_PUBLIC_NEXT_AUTH_URL}/sitemap.xml`,
+    ...(origin ? { sitemap: `${origin}/sitemap.xml` } : {}),
   }
 }

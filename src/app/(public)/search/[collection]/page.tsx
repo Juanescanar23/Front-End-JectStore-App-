@@ -31,6 +31,7 @@ import {
 } from "@/utils/storefront-filters";
 import { pickTranslationByLocale } from "@/utils/theme-translation";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
+import StorefrontVisit from "@/components/common/StorefrontVisit";
 
 function CategoryFallback({
   title,
@@ -131,7 +132,7 @@ export default async function CategoryPage({
     return (
       <CategoryFallback
         title="No pudimos cargar esta categoría"
-        description="La búsqueda por categoría no está disponible temporalmente para este tenant. Puedes volver a la búsqueda general e intentarlo de nuevo."
+        description="No pudimos cargar esta categoría. Puedes ver todos los productos e intentarlo de nuevo en un momento."
       />
     );
   }
@@ -155,6 +156,12 @@ export default async function CategoryPage({
   const parsedPage = page ? parseInt(page, 10) : 1;
   const currentPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
+  const filterCodes = new Set<string>(
+    (filterOptionsData?.getFilterAttribute?.filterAttributes || [])
+      .map((attr: { code?: unknown }) => (typeof attr?.code === "string" ? attr.code : ""))
+      .filter((code: string) => code !== "" && code !== "price")
+  );
+
   const input = buildStorefrontFilterInput({
     base: {
         page: currentPage,
@@ -164,6 +171,7 @@ export default async function CategoryPage({
       ...resolveSortToStorefrontFilters(sort),
     },
     searchParams: resolvedParams || {},
+    allowedKeys: filterCodes,
   });
 
   let data: ProductsResponse | null = null;
@@ -172,10 +180,7 @@ export default async function CategoryPage({
     data = await graphqlRequest<ProductsResponse>(
       GET_FILTER_PRODUCTS,
       { input },
-      {
-        tags: ["products", "categories", `category-${categorySlug}`],
-        life: "minutes",
-      }
+      { noCache: true }
     );
   } catch (error) {
     console.error("Unable to resolve category products:", error);
@@ -212,6 +217,7 @@ export default async function CategoryPage({
 
   return (
     <>
+      <StorefrontVisit pageType={searchValue ? "search" : "category"} pageId={numericId} term={typeof searchValue === "string" ? searchValue : undefined} results={totalCount} />
       <MobileSearchBar />
       <section>
         <Suspense fallback={<FilterListSkeleton />}>

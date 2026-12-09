@@ -10,7 +10,7 @@ export default function StoreIntro({ settings }: { settings: Readonly<NextStoreI
         <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-neutral-950 sm:text-5xl">{settings.heading}</h1>
         <p className="mt-4 max-w-2xl text-sm leading-7 text-neutral-600 sm:text-base">{settings.body}</p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Link href={settings.primary_url} className="inline-flex items-center justify-center rounded-full bg-neutral-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800">{settings.primary_label}</Link>
+          <Link href={settings.primary_url} className="sf-branded-action inline-flex items-center justify-center rounded-full bg-neutral-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800">{settings.primary_label}</Link>
           <Link href={settings.secondary_url} className="inline-flex items-center justify-center rounded-full border border-neutral-300 px-6 py-3 text-sm font-semibold text-neutral-900 transition hover:border-neutral-900 hover:bg-neutral-50">{settings.secondary_label}</Link>
         </div>
       </div>

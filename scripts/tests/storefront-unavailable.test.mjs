@@ -15,7 +15,7 @@ const routes = [
   "checkout/savePayment", "checkout/saveShipping", "checkout/shippingMethods", "checkout/cod/order",
 ];
 const legacy500 = new Set(["checkout/saveAddress", "checkout/shippingMethods", "checkout/cod/order"]);
-const body = { cartId: 1, guestCartToken: "synthetic-guest-merge-proof", cartItemId: 2, productId: 3, quantity: 1, useForShipping: true, mode: "single", product_id: 3, shipping_address: { name: "Synthetic fixture", address1: "", city_id: "fixture", country_code: "CO", region_id: "fixture" } };
+const body = { cartId: 1, guestCartToken: "synthetic-guest-merge-proof", cartItemId: 2, productId: 3, quantity: 1, useForShipping: true, paymentMethod: "cashondelivery", mode: "single", product_id: 3, shipping_address: { name: "Synthetic fixture", address1: "", city_id: "fixture", country_code: "CO", region_id: "fixture" } };
 
 function loader(mocks = {}, exposeCod = false) {
   const cache = new Map();
@@ -93,13 +93,21 @@ for (const route of routes) {
     assert.equal(h.networkCalls(), 0);
   });
 
-  test(`actual ${route} handler preserves its legacy commercial-error contract`, async t => {
-    const error = new Error("Synthetic commercial validation"); error.cause = { message: "Synthetic commercial validation" };
+  const commercialStatusLabel = route === "checkout/savePayment" ? "returns a checkout validation status" : "preserves its legacy commercial-error contract";
+  test(`actual ${route} handler ${commercialStatusLabel}`, async t => {
+    const commercialMessage = "Synthetic commercial validation";
+    const error = route === "cart/addToCart"
+      ? { message: commercialMessage, path: ["createAddProductInCart"] }
+      : Object.assign(new Error(commercialMessage), { cause: { message: commercialMessage } });
     const h = harness(t, error);
     const response = await h.load(`src/app/api/${route}/route.ts`).POST(new Request(`http://tenant-a.test/api/${route}`, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }));
-    assert.equal(response.status, legacy500.has(route) ? 500 : 200);
+    assert.equal(response.status, route === "checkout/savePayment" ? 422 : legacy500.has(route) ? 500 : 200);
     assert.equal(response.headers.has("retry-after"), false);
-    assert.equal((await response.text()).includes(message), false);
+    const contents = await response.text();
+    assert.equal(contents.includes(message), false);
+    if (route === "cart/addToCart") {
+      assert.equal(contents.includes(commercialMessage), false);
+    }
     assert.equal(h.networkCalls(), 0);
   });
 
@@ -211,3 +219,28 @@ for (let failureAt = 1; failureAt <= 8; failureAt++) {
     assert.equal(calls, failureAt); assert.equal(writes, 0);
   });
 }
+
+test("catalogue failure logs carry only operation, a bounded type and a safe code", t => {
+  const { logStorefrontReadFailure } = loader()("src/utils/server/storefront-read-log.ts");
+  const log = t.mock.method(console, "error", () => {});
+  const privateData = "synthetic-value-that-must-not-be-logged";
+  logStorefrontReadFailure("GetPublicProductDetail", {
+    name: "ApolloError",
+    message: privateData,
+    networkError: { name: "ServerParseError", statusCode: 403, bodyText: privateData },
+  });
+  logStorefrontReadFailure("DefaultChannel", {
+    name: "ApolloError",
+    graphQLErrors: [
+      { message: privateData, extensions: { code: "STORE_PLAN_API_UNAVAILABLE", data: privateData } },
+    ],
+  });
+  logStorefrontReadFailure("GetProducts", {
+    name: privateData, code: privateData, status: Number.NaN, cause: privateData,
+  });
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [
+    ["Storefront read failed.", { operation: "GetPublicProductDetail", type: "ServerParseError", code: "HTTP_403" }],
+    ["Storefront read failed.", { operation: "DefaultChannel", type: "ApolloError", code: "STORE_PLAN_API_UNAVAILABLE" }],
+    ["Storefront read failed.", { operation: "GetProducts", type: "UnknownError", code: "READ_FAILED" }],
+  ]);
+});

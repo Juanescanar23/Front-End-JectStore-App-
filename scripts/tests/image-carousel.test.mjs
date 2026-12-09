@@ -102,7 +102,8 @@ test("three slides retain layout, titles and distinct editorial/legacy destinati
   const h = harness();
   assert.equal(h.slides().length, 3);
   assert.equal(h.active(), 0);
-  assert.equal(h.panel().props.className, "group relative w-full overflow-hidden rounded-xl md:rounded-2xl aspect-[1.97/1]");
+  assert.equal(h.panel().props.style.aspectRatio, undefined);
+  assert.match(h.panel().props.className, /aspect-\[1.97\/1\]/);
   assert.deepEqual(nodes(h.tree, n => n.type === "a").map(n => n.props.href), ["/search/celulares", "/search/computadores", "/search/accesorios"]);
   for (let i = 0; i < 3; i++) {
     const slide = h.slides()[i], link = nodes(slide, n => n.type === "a")[0];
@@ -115,6 +116,19 @@ test("three slides retain layout, titles and distinct editorial/legacy destinati
   const legacy = harness({ values: [{ ...images[0], link: "old-category" }], editorial: false });
   assert.equal(nodes(legacy.tree, n => n.type === "a")[0].props.href, "/search/old-category");
   legacy.unmount();
+});
+
+test("each active banner takes its own natural ratio and the complete image remains visible", () => {
+  const h = harness();
+  const first = nodes(h.slides()[0], n => n.type === ImageFixture)[0];
+  const second = nodes(h.slides()[1], n => n.type === ImageFixture)[0];
+  h.invoke(first, "onLoad", { currentTarget: { naturalWidth: 1920, naturalHeight: 700 } });
+  h.invoke(second, "onLoad", { currentTarget: { naturalWidth: 1080, naturalHeight: 1080 } });
+  assert.equal(h.panel().props.style.aspectRatio, 1920 / 700);
+  assert.equal(first.props.className, "object-contain");
+  h.invoke(h.dots()[1], "onClick");
+  assert.equal(h.panel().props.style.aspectRatio, 1);
+  h.unmount();
 });
 
 test("SSR and first client image destinations are deterministic without window-origin rewriting", () => {
@@ -288,7 +302,8 @@ test("cancel, pointer exit, lost capture, window blur and a second pointer canno
 test("loaded images stop shimmer; an image error is bounded to its slide and leaves its category link usable", () => {
   const h = harness();
   const original = nodes(h.tree, n => n.type === ImageFixture);
-  h.invoke(original[0], "onLoad"); assert.equal(nodes(h.tree, n => n.type === "shimmer-fixture").length, 2);
+  h.invoke(original[0], "onLoad", { currentTarget: { naturalWidth: 1920, naturalHeight: 700 } });
+  assert.equal(nodes(h.tree, n => n.type === "shimmer-fixture").length, 2);
   h.invoke(original[1], "onError");
   assert.equal(nodes(h.tree, n => n.type === ImageFixture).length, 2);
   const fallback = nodes(h.tree, n => n.props?.role === "img");

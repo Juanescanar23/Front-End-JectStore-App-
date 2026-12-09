@@ -32,7 +32,8 @@ export function createTenantAuthOptions(rawHost: string): NextAuthOptions {
         }
 
         const input = {
-          email: credentials.username,
+          // Phone keyboards often add a space after an autocompleted email.
+          email: credentials.username.trim(),
           password: credentials.password,
         };
 

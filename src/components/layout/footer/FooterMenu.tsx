@@ -6,18 +6,20 @@ import { safeParse } from "@/utils/helper";
 import { pickTranslationByLocale } from "@/utils/theme-translation";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
 import type { NextFooterSettings } from "@/lib/storefront-experience/document";
-import { resolveFooterHref } from "@/utils/cms-links";
+import { canonicalFooterColumns, resolveFooterHref } from "@/utils/cms-links";
 
 const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; explicitUrl?: boolean }) => {
+  if (item.url?.trim() === "#") return null;
+  const title = ({ "Acerca de Nosotros": "Acerca de nosotros", "Contáctenos": "Contacto", "Servicio al Cliente": "Servicio al cliente", Twitter: "X" } as Record<string, string>)[item.title ?? ""] ?? item.title;
   return (
     <li className="text-selected-black dark:text-neutral-300">
       <Link
-        aria-label={`${item?.title}`}
-        title={`${item?.title}`}
+        aria-label={title}
+        title={title}
         className={`block px-0 py-1 md:p-2 ${explicitUrl ? "break-words whitespace-normal" : "text-nowrap"} text-sm underline-offset-4 text-selected-black dark:text-neutral-300 hover:text-black hover:underline md:inline-block dark:hover:text-neutral-300`}
         href={resolveFooterHref(item.url)}
       >
-        {item.title}
+        {title}
       </Link>
     </li>
   );
@@ -26,9 +28,11 @@ const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; exp
 export default async function FooterMenu({
   menu,
   editorial,
+  legalRedirects,
 }: {
   menu: ThemeCustomizationNode[];
   editorial?: NextFooterSettings["columns"];
+  legalRedirects?: Record<string, unknown>;
 }) {
   if (!editorial && (!menu || menu.length === 0)) return null;
 
@@ -41,9 +45,9 @@ export default async function FooterMenu({
     typeof firstTranslation?.options === "string"
       ? safeParse(firstTranslation.options)
       : firstTranslation?.options;
-  const columns = editorial ?? (
+  const columns = canonicalFooterColumns(editorial ?? (
     channels && typeof channels === "object" ? (channels as FooterColumns) : null
-  );
+  ), legalRedirects);
 
   return (
     <div className="flex justify-between gap-x-8 lg:gap-x-[50px]">

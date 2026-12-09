@@ -5,6 +5,7 @@ import Link from "@/components/common/StorefrontLink";
 import { GridTileImage } from "@/components/theme/ui/grid/Tile";
 import { useMediaQuery } from "@utils/hooks/useMediaQueryHook";
 import { getProductImageUrl, NOT_IMAGE } from "@/utils/constants";
+import { resolveProductPrice, type StorefrontPrice } from "@/utils/storefront-money";
 
 interface ThreeItemGridProps {
     title: string;
@@ -17,21 +18,21 @@ interface ThreeItemGridProps {
         baseImageUrl?: string;
         images?: Array<{ url?: string | null; imageUrl?: string | null }>;
         cacheBaseImage?: Array<{ originalImageUrl?: string | null; largeImageUrl?: string | null }>;
-        price: string | number;
-        specialPrice?: string | number;
+        price?: string | number | null;
+        storefrontPrice?: StorefrontPrice | null;
         isSaleable?: boolean | null;
         type: string;
     }>;
 }
 
 function ThreeItemGridItem({ product, size, priority, currency }: {
-    product: any;
+    product: ThreeItemGridProps["products"][number];
     size: 'full' | 'half';
     priority?: boolean;
     currency: string;
 }) {
     const imageUrl = getProductImageUrl(product) || NOT_IMAGE;
-    const displayPrice = product?.specialPrice ?? product?.price ?? '0';
+    const price = resolveProductPrice(product.storefrontPrice, product.price, currency);
 
     return (
         <div
@@ -63,8 +64,9 @@ function ThreeItemGridItem({ product, size, priority, currency }: {
                     label={{
                         position: size === 'full' ? 'center' : 'bottom',
                         title: product.name,
-                        amount: displayPrice,
-                        currencyCode: currency,
+                        amount: price.amount,
+                        currencyCode: price.currencyCode,
+                        previousAmount: product.type === "configurable" ? null : price.previousAmount,
                     }}
                 />
             </Link>
@@ -74,13 +76,13 @@ function ThreeItemGridItem({ product, size, priority, currency }: {
 
 
 function MobileThreeItemGridItem({ product, size, priority, currency }: {
-    product: any;
+    product: ThreeItemGridProps["products"][number];
     size: 'full' | 'half';
     priority?: boolean;
     currency: string;
 }) {
     const imageUrl = getProductImageUrl(product) || NOT_IMAGE;
-    const displayPrice = product?.specialPrice ?? product?.price ?? '0';
+    const price = resolveProductPrice(product.storefrontPrice, product.price, currency);
 
     return (
         <div
@@ -110,8 +112,9 @@ function MobileThreeItemGridItem({ product, size, priority, currency }: {
                     label={{
                         position: size === 'full' ? 'center' : 'bottom',
                         title: product.name,
-                        amount: displayPrice,
-                        currencyCode: currency,
+                        amount: price.amount,
+                        currencyCode: price.currencyCode,
+                        previousAmount: product.type === "configurable" ? null : price.previousAmount,
                     }}
                 />
             </Link>
@@ -131,9 +134,9 @@ export const ThreeItemGrid: FC<ThreeItemGridProps> = ({ title, description, prod
                 <h1 className="mb-4 font-outfit text-xl md:text-4xl font-semibold text-black dark:text-white">
                     {title}
                 </h1>
-                <p className="text-sm md:text-base font-normal text-black/60 dark:text-neutral-300">
+                {description && <p className="text-sm md:text-base font-normal text-black/60 dark:text-neutral-300">
                     {description}
-                </p>
+                </p>}
             </div>
             {
                 isDesktop ?

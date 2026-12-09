@@ -48,6 +48,7 @@ const Payment: FC<{
       }),
   });
   const hasPaymentError = isError || Boolean(data?.error) || !Array.isArray(data?.data);
+  // The server admits each gateway through the signed hand-off; nothing is hidden here.
   const paymentMethods = !hasPaymentError ? data.data : [];
   const uniqueProductIds = useMemo<number[]>(() => {
     const items = Array.isArray(cart?.items?.edges) ? cart.items.edges : [];
@@ -177,15 +178,9 @@ const Payment: FC<{
       paymentMethods,
     ],
   );
-  const isSelectedCodUnavailable =
-    Boolean(selectedPayment) &&
-    isCodMethod({ method: String(selectedPayment) }) &&
-    !normalizedMethods.some(
-      (method: any) => method.method === selectedPayment && !method.disabled,
-    );
-  const effectiveSelectedPayment = isSelectedCodUnavailable
-    ? undefined
-    : selectedPayment;
+  const effectiveSelectedPayment = normalizedMethods.some(
+    (method: any) => method.method === selectedPayment && !method.disabled,
+  ) ? selectedPayment : undefined;
   const effectiveIsOpen = isOpen || !effectiveSelectedPayment;
 
   if (isLoading && !isFetched) {
@@ -198,7 +193,7 @@ const Payment: FC<{
         <p role="status" className="text-base text-sf-muted">
           {hasPaymentError
             ? "No pudimos consultar los métodos de pago."
-            : "No hay métodos de pago disponibles para este pedido."}{" "}
+            : "No hay métodos de pago disponibles para este pedido. Escríbele a la tienda por WhatsApp para completarlo."}{" "}
           Consultar los métodos no realiza cobros.
         </p>
         <button

@@ -65,6 +65,7 @@ function fixture(file, baseline, { graphql, request, cookies = {}, initialSearch
   };
   const changed = (previous, next) => !previous || !next || next.some((value, index) => value !== previous[index]);
   const react = {
+    cache: (fn) => fn,
     useState(initial) {
       const index = cursor++;
       hooks[index] ||= { value: typeof initial === "function" ? initial() : initial };
@@ -97,6 +98,7 @@ function fixture(file, baseline, { graphql, request, cookies = {}, initialSearch
   };
   const constants = { SORT: "sort", NOT_IMAGE: "fixture-image", ORDER_ID: "order", GUEST_CART_TOKEN: "token", GUEST_CART_ID: "cart", IS_GUEST: "guest" };
   const dependencies = {
+    "@/utils/server/storefront-read-log": { logStorefrontReadFailure() {} },
     react,
     "react/jsx-runtime": { jsx: element, jsxs: element, Fragment: "fragment" },
     "next/navigation": { useRouter: () => ({ replace: (url) => navigation.push(url), push: (url) => navigation.push(url) }), useSearchParams: () => search, usePathname: () => "/search" },
@@ -105,7 +107,10 @@ function fixture(file, baseline, { graphql, request, cookies = {}, initialSearch
     "../getCartToken": { getNativeCookie: (name) => cookies[name] ?? null, setCookie: (name, value) => { cookies[name] = value; }, deleteCookie: (name) => { delete cookies[name]; } },
     "@/utils/jwt-cookie": { encodeJWT: JSON.stringify, decodeJWT: (value) => JSON.parse(value) },
     "../fetch-handler": { fetchHandler: async (options) => { calls.push(options); return { data: { createCartToken: { cartToken: { sessionToken: "raw-fixture-token", id: 7, isGuest: true } } } }; } },
-    "../../lib/graphql-fetch": { graphqlRequestNoCache: async (...args) => { calls.push(args); return graphql(...args); } },
+    "../../lib/graphql-fetch": {
+      graphqlRequestNoCache: async (...args) => { calls.push(args); return graphql(...args); },
+      graphqlRequest: async (...args) => { calls.push(args); return graphql(...args); },
+    },
     "@/utils/storefront-filters": { buildStorefrontFilterInput: ({ base }) => base, resolveSortToStorefrontFilters: (sort) => ({ sort }) },
     "@/utils/server/storefront-currency": { getStorefrontCurrencyCode: async () => "USD" },
     "@heroui/react": { Drawer: "Drawer", DrawerContent: "DrawerContent", DrawerHeader: "DrawerHeader", DrawerBody: "DrawerBody", Button: "Button", useDisclosure: () => ({ isOpen: true, onOpen() {}, onOpenChange() { navigation.push("drawer-close"); } }) },
@@ -166,8 +171,14 @@ test("product filters, empty/error fallback, eight-item cap and three-grid mode 
         return { products: { data: mode === "empty" ? [] : Array.from({ length: 10 }, (_, id) => ({ id: String(id), sku: `sku${id}`, price: id, cacheBaseImage: { originalImageUrl: `image${id}` } })) } };
       } });
       const tree = plain(await view.render({ options: { filters: [{ key: "limit", value: "6" }, { key: "sort", value: "price-asc" }] }, sortOrder: mode === "grid" ? 2 : 1 }));
-      if (!baseline && tree) { assert.equal(tree.props.currency, "USD"); delete tree.props.currency; }
-      outputs.push({ tree, calls: plain(view.calls) });
+      if (!baseline && tree) {
+        assert.equal(tree.props.currency, "USD");
+        delete tree.props.currency;
+        assert.equal(tree.props.description, "");
+        delete tree.props.description;
+      } else if (tree) delete tree.props.description;
+      if (!baseline) assert.equal(view.calls[0][2].publicCatalog, true);
+      outputs.push({ tree, calls: plain(view.calls.map(call => call.slice(0, 2))) });
     }
     assert.deepEqual(outputs[1], outputs[0]);
   }

@@ -573,9 +573,10 @@ export type BagistoUserTypes = {
 
 export type BagistoCreateUserOperation = {
   data: {
-    createCustomer: {
-      customer: BagistoUser;
-    };
+    customerSignUp: {
+      success: boolean | null;
+      message?: string | null;
+    } | null;
   };
   variables: {
     input: {
@@ -583,14 +584,8 @@ export type BagistoCreateUserOperation = {
       lastName: string;
       email: string;
       password: string;
-      confirmPassword: string;
-      phone?: string;
-      gender?: string;
-      dateOfBirth?: string;
-      status?: string;
-      isVerified?: string;
-      isSuspended?: string;
-      subscribedToNewsLetter?: boolean;
+      passwordConfirmation: string;
+      subscribedToNewsLetter: boolean;
     };
   };
 };

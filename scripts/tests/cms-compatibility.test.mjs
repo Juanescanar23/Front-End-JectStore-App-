@@ -18,13 +18,13 @@ function load(file, dependencies = {}) {
   const output = ts.transpileModule(readFileSync(path.join(root, file), "utf8"), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   } }).outputText;
-  const module = { exports: {} };
+  const loaded = { exports: {} };
   new Function("require", "module", "exports", output)((name) => {
     if (name === "@/utils/cms-links") return load("src/utils/cms-links.ts");
     assert.ok(Object.hasOwn(dependencies, name), `Unexpected import ${name}`);
     return dependencies[name];
-  }, module, module.exports);
-  return module.exports;
+  }, loaded, loaded.exports);
+  return loaded.exports;
 }
 function nodes(tree, type) {
   if (Array.isArray(tree)) return tree.flatMap((item) => nodes(item, type));
@@ -143,6 +143,7 @@ test("signed CMS query remains byte-exact baseline; no policy content or contact
 test("canonical CMS displays configured Spanish date copy and uses the semantic API calendar date", async () => {
   const Page = load("src/app/(public)/[page]/page.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
+    "@/components/common/StorefrontVisit": interop(() => null),
     "next/navigation": { notFound: () => { throw new Error("not-found"); } },
     "@components/theme/search/Prose": interop("Prose"),
     "@utils/bagisto": { getPage: async () => [{ updatedAt: "2026-11-05T00:00:00Z", translation: { pageTitle: "Ejemplo", htmlContent: "<p>Ejemplo</p>" } }] },
@@ -168,4 +169,17 @@ test("CMS date handles missing or impossible metadata without inventing a date o
   assert.equal(cmsUpdatedAt("2026-11-05T00:00:00Z", "en_US").label, "Last updated");
   assert.equal(cmsUpdatedAt("2026-11-05T00:00:00Z", "invalid locale!").label, "Última actualización");
   assert.equal(cmsUpdatedAt("2026-11-04T19:00:00-05:00", "es").dateTime, "2026-11-04");
+});
+
+test("the footer collapses only aliases the current tenant serves as permanent redirects", () => {
+  const { canonicalFooterColumns } = load("src/utils/cms-links.ts");
+  const columns = {
+    column_1: [{ url: "/terms-of-use" }, { url: "/page/terms-conditions" }],
+    column_2: [{ url: "/page/return-policy" }, { url: "/page/refund-policy" }],
+  };
+  assert.deepEqual(canonicalFooterColumns(columns, { "terms-of-use": "terms-conditions" }), {
+    column_1: [{ url: "/page/terms-conditions" }],
+    column_2: columns.column_2,
+    column_3: [],
+  });
 });

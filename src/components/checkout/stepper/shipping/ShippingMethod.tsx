@@ -3,6 +3,9 @@
 import { FieldValues, useForm, Controller } from "react-hook-form";
 import { cn, Radio, RadioGroup } from "@heroui/react";
 import { useState } from "react";
+import { useStorefrontCurrency, useStorefrontMoneyLocale } from "@/providers/StorefrontCurrencyProvider";
+import { formatStorefrontPrice } from "@/utils/storefront-money";
+import { shippingMethodLabel } from "@/utils/checkout-shipping";
 import { ProceedToCheckout } from "../ProceedToCheckout";
 import { useCustomToast } from "@utils/hooks/useToast";
 import { useCheckout } from "@utils/hooks/useCheckout";
@@ -18,6 +21,10 @@ export default function ShippingMethod({
   methodDesc?: string;
 }) {
   const { isSaving, saveCheckoutShipping } = useCheckout();
+  const currency = useStorefrontCurrency();
+  const moneyLocale = useStorefrontMoneyLocale();
+  const shippingPrice = (amount?: string | number) =>
+    amount == null ? "" : Number(amount) === 0 ? "Gratis" : formatStorefrontPrice(String(amount), currency, moneyLocale);
   const { showToast } = useCustomToast();
   const [isOpen, setIsOpen] = useState(true);
   const { control, handleSubmit, formState: { isSubmitting } } = useForm({
@@ -26,12 +33,8 @@ export default function ShippingMethod({
       method: selectedShippingRate ?? "",
     },
   });
-  const selectedMethodTitle = shippingMethod?.find(
-    (method: any) => method.method === selectedShippingRate
-  )?.label;
-  const selectedMethodPrice = shippingMethod?.find(
-    (method: any) => method.method === selectedShippingRate
-  )?.price;
+  const selected = shippingMethod?.find((method) => method.method === selectedShippingRate);
+  const selectedSummary = [shippingMethodLabel(selected?.label), shippingPrice(selected?.price)].filter(Boolean).join(" · ");
 
   const onSubmit = async (data: FieldValues) => {
     if (isSaving) return;
@@ -57,7 +60,7 @@ export default function ShippingMethod({
               <p className="w-auto text-base font-normal text-sf-muted sm:w-[192px]">
                 Método de envío
               </p>
-              <p className="text-base font-normal">{selectedMethodTitle} (${selectedMethodPrice})</p>
+              <p className="text-base font-normal">{selectedSummary}</p>
             </div>
           <div className="flex">
             <button
@@ -74,7 +77,7 @@ export default function ShippingMethod({
               <p className="w-auto text-base font-normal text-sf-muted sm:w-[192px]">
                 Método de envío
               </p>
-              <p className="text-base font-normal">{selectedMethodTitle} (${selectedMethodPrice})</p>
+              <p className="text-base font-normal">{selectedSummary}</p>
             </div>
 
             <button
@@ -105,11 +108,11 @@ export default function ShippingMethod({
                         <CustomRadio
                           key={method?.code}
                           className="inset-0 my-1 border border-solid border-sf-control-border"
-                          description={"$" + method?.price}
-                          value={method?.method}
+                          description={shippingPrice(method.price)}
+                            value={method?.method}
                         >
                           <span className="text-sf-muted">
-                            {method?.label}
+                            {shippingMethodLabel(method.label)}
                           </span>
                         </CustomRadio>
                       ))}
@@ -145,11 +148,11 @@ export default function ShippingMethod({
                         <CustomRadio
                           key={method?.code}
                           className="inset-0 my-1 border border-solid border-sf-control-border"
-                          description={"$" + method?.price}
-                          value={method?.method}
+                          description={shippingPrice(method.price)}
+                            value={method?.method}
                         >
                           <span className="text-sf-muted">
-                            {method?.label}
+                            {shippingMethodLabel(method.label)}
                           </span>
                         </CustomRadio>
                       ))}

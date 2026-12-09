@@ -5,7 +5,6 @@ import { assertStorefrontHttpResponse, StorefrontRateLimited } from "@/utils/ser
 import {
   BagistoCreateUserOperation,
   BagistoProductInfo,
-  BagistoUser,
   ImageInfo,
 } from "@/types/types";
 import {
@@ -21,12 +20,13 @@ import {
 } from "@/graphql/customer/mutations";
 import { DocumentNode } from "graphql";
 import { GRAPHQL_URL } from "@/utils/constants";
-import { GET_FOOTER, PAGE_BY_URL_KEY } from "@/graphql";
+import { PAGE_BY_URL_KEY } from "@/graphql";
+import { getStorefrontTheme } from "@/utils/server/storefront-theme";
 import { SUBSCRIBE_TO_NEWSLETTER } from "@/graphql/theme/mutations";
 import { createTenantAuthOptions } from "@utils/auth";
 import { requestHost } from "@/utils/request-host";
 import { RegisterInputs } from "@components/customer/RegistrationForm";
-import { GetFooterResponse, GetFooterVariables, ThemeCustomizationResult } from "@/types/theme/theme-customization";
+import { ThemeCustomizationResult } from "@/types/theme/theme-customization";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
 import {
   buildTenantForwardHeaders,
@@ -258,28 +258,34 @@ export const reshapeProducts = (products: BagistoProductInfo[]) => {
 
 export async function createUserToLogin(
   input: RegisterInputs
-): Promise<BagistoUser> {
+): Promise<{ verificationRequired: boolean }> {
   try {
-    const { passwordConfirmation, ...userInput } = input;
     const res = await bagistoFetch<BagistoCreateUserOperation>({
       query: CUSTOMER_REGISTRATION,
       variables: {
         input: {
-          ...userInput,
-          confirmPassword: passwordConfirmation,
-          status: "1",
-          isVerified: "1",
-          isSuspended: "0",
-          subscribedToNewsLetter: true,
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          email: input.email.trim(),
+          password: input.password,
+          passwordConfirmation: input.passwordConfirmation,
+          // Marketing email needs the buyer's own opt-in, never a default.
+          subscribedToNewsLetter: false,
         },
       },
       cache: "no-store",
-      revalidate: 3600,
+      isCookies: false,
     });
 
-    return res.body.data.createCustomer.customer;
+    const result = res?.body?.data?.customerSignUp;
+    if (!result) {
+      throw new Error("No pudimos crear tu cuenta. Inténtalo de nuevo.");
+    }
+
+    // The store asks new buyers to confirm their email: the account exists, without a session yet.
+    return { verificationRequired: result.success !== true };
   } catch (error: any) {
-    throw new Error(error?.message || "Registration failed");
+    throw new Error(error?.message || "No pudimos crear tu cuenta. Inténtalo de nuevo.");
   }
 }
 
@@ -291,23 +297,23 @@ export async function logoutUser() {
     if (!token) {
       return {
         success: false,
-        message: "User token missing",
+        message: "Tu sesión ya estaba cerrada.",
       };
     }
 
     const res = await bagistoFetch<{
-      data: { createLogout: { logout: { success: boolean; message: string } } };
-      variables: { input: { token: string } };
+      data: { customerLogout: { success: boolean; message: string } | null };
+      variables: Record<string, never>;
     }>({
       query: CUSTOMER_LOGOUT,
       isCookies: true,
-      revalidate: 3600,
+      cache: "no-store",
     });
 
-    const success = res?.body?.data?.createLogout?.logout?.success ?? false;
+    const success = res?.body?.data?.customerLogout?.success ?? false;
 
     const message =
-      res?.body?.data?.createLogout?.logout?.message ?? "Logout executed";
+      res?.body?.data?.customerLogout?.message ?? "Cerraste sesión.";
 
     const cookieStore = await cookies();
     cookieStore.delete(BAGISTO_SESSION);
@@ -317,9 +323,15 @@ export async function logoutUser() {
       message,
     };
   } catch (error: unknown) {
+    // An expired token still ends the session on this device.
+    try {
+      (await cookies()).delete(BAGISTO_SESSION);
+    } catch {
+      // Outside a request there is no cookie to clear.
+    }
     return {
       success: false,
-      message: error instanceof Error ? error.message : "Something went wrong",
+      message: error instanceof Error ? error.message : "No pudimos completar la acción. Inténtalo de nuevo.",
     };
   }
 }
@@ -366,17 +378,7 @@ export async function subsCribeUser(
 
 export async function getThemeCustomization(): Promise<ThemeCustomizationResult> {
   try {
-    const res = await bagistoFetch<{
-      data: GetFooterResponse;
-      variables: GetFooterVariables;
-    }>({
-      query: GET_FOOTER,
-      isCookies: false,
-      cache: "no-store",
-      revalidate: 0,
-    });
-
-    const allThemes = res.body.data?.themeCustomization || [];
+    const allThemes = await getStorefrontTheme();
     const footerLinks = allThemes.filter((t) => t.type === "footer_links");
     const servicesContent = allThemes.filter((t) => t.type === "services_content");
 

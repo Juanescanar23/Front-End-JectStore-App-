@@ -1,4 +1,4 @@
-import { DEFAULT_OPTION } from "@/utils/constants";
+import { ShippingAmount } from "@/components/checkout/ShippingAmount";
 import { resolveCartItemImage } from "@utils/cart/normalize";
 import { NOT_IMAGE } from "@utils/constants";
 import { Price } from "@components/theme/ui/Price";
@@ -14,8 +14,10 @@ type MerchandiseSearchParams = {
 
 export default function CartItemAccordion({
   cartItems,
+  selectedShippingRate,
 }: {
   cartItems: any;
+  selectedShippingRate?: string;
 }) {
 
   const cart = Array.isArray(cartItems?.items?.edges)
@@ -55,7 +57,7 @@ export default function CartItemAccordion({
         >
           <div className="flex h-full flex-col justify-between px-4">
             <div className="rounded-2xl bg-sf-subtle px-4 py-3 text-sm text-sf-muted">
-              {cart.length} {cart.length === 1 ? "producto" : "productos"} listos para checkout.
+              {cart.length} {cart.length === 1 ? "producto listo" : "productos listos"} para comprar
             </div>
 
             <ul className="max-h-[300px] flex-grow overflow-y-auto py-4 pr-2 -mr-2" style={{ scrollbarWidth: "thin" }}>
@@ -79,7 +81,8 @@ export default function CartItemAccordion({
                             className="h-full w-full object-cover"
                             width={64}
                             height={64}
-                            alt={item?.node?.baseImage || item?.product?.name}
+                            key={imageSrc}
+                            alt={item?.node?.name || ''}
                             src={imageSrc}
                             onError={(e) => (e.currentTarget.src = NOT_IMAGE)}
                           />
@@ -92,11 +95,6 @@ export default function CartItemAccordion({
                           <span className="font-normal text-sf-content">
                             Cantidad: {item.node.quantity}
                           </span>
-                          {item.name !== DEFAULT_OPTION ? (
-                            <p className="text-sm lowercase line-clamp-1 text-sf-muted">
-                              {item?.node?.sku}
-                            </p>
-                          ) : null}
                         </div>
                       </Link>
                       <div className="flex h-16 flex-col justify-between text-sf-muted">
@@ -124,16 +122,7 @@ export default function CartItemAccordion({
                 <p className="font-outfit text-base font-normal text-sf-muted">
                   Envío
                 </p>
-                {cartItems?.shippingAmount ? (
-                  <Price
-                    amount={cartItems?.shippingAmount || "0"}
-                    className="text-right text-base text-sf-content"
-                  />
-                ) : (
-                  <p className="text-right text-base text-sf-muted">
-                    Calculado en el siguiente paso
-                  </p>
-                )}
+                <ShippingAmount amount={cartItems?.shippingAmount} selected={selectedShippingRate} />
               </div>
               <div className="mb-3 flex items-center justify-between pb-1 pt-1">
                 <p className="text-xl font-bold text-sf-content">Total</p>

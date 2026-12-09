@@ -59,21 +59,20 @@ test("real checkout header has no boxed background or radius in either theme, wi
     const wrapper = header.match(/<div\b([^>]*)>/);
     assert.ok(wrapper);
     const classes = wrapper[1].match(/\bclass="([^"]*)"/)?.[1];
-    assert.equal(classes, "mt-3 px-4 py-5 sm:px-5 lg:px-0 lg:py-0");
+    assert.equal(classes, "mt-0 px-0 py-2 sm:mt-3 sm:px-5 sm:py-5 lg:px-0 lg:py-0");
     assert.doesNotMatch(classes, /(?:^|\s)(?:[^\s:]+:)*(?:bg-|rounded|border|shadow)/);
     assert.doesNotMatch(wrapper[1], /\bstyle=/);
-    assert.match(header, /^<header class="pb-6">/);
-    assert.match(header, /class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"/);
+    assert.match(header, /^<header class="pb-3 sm:pb-6">/);
+    assert.match(header, /class="flex flex-col gap-2 sm:gap-4 sm:flex-row sm:items-start sm:justify-between"/);
   }
 });
 
-test("heading semantics, copy, type and home-link behavior remain unchanged", () => {
+test("heading semantics, copy and type remain unchanged", () => {
   const header = headerFrom(render());
   assert.equal([...header.matchAll(/<h1\b/g)].length, 1);
   assert.match(header, /<h1 class="mt-2 text-2xl font-semibold text-sf-content sm:text-3xl">Finaliza tu compra<\/h1>/);
   assert.match(plainText(header), /CheckoutFinaliza tu compra/);
   assert.match(plainText(header), /Completa tus datos de contacto, envío y pago\. Puedes retomar el paso actual sin perder el progreso\./);
-  assert.match(header, /<a aria-label="Synthetic fixture" class="hidden items-center gap-2 text-sf-content md:pt-1 lg:flex" href="\/">/);
 });
 
 test("the Paso badge and existing step cards preserve their surface, state and mounting contract", () => {
@@ -89,5 +88,27 @@ test("the Paso badge and existing step cards preserve their surface, state and m
       assert.equal([...html.matchAll(/<section class="relative mt-5 border-t border-sf-border pt-5">/g)].length, completed);
       assert.equal([...html.matchAll(/data-step-fixture=/g)].length, completed);
     }
+  }
+});
+
+test("the shared checkout layout links to the store and uses the tenant brand", async () => {
+  const layoutSource = readFileSync(path.join(root, "src/app/(checkout)/layout.tsx"), "utf8");
+  const layout = ts.transpileModule(layoutSource, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+  } }).outputText;
+  for (const logo of [undefined, "/storage/logo-test.webp"]) {
+    const fixture = { exports: {} };
+    const services = {
+      "react/jsx-runtime": dependencies["react/jsx-runtime"],
+      "next/link": dependencies["next/link"],
+      "@/components/common/icons/LogoIcon": { default: ({ src, alt }) => React.createElement("img", { src, alt }), __esModule: true },
+      "@/utils/server/storefront-seo": { getStorefrontSeoPayload: async () => ({ siteName: "Tienda sintética", logo }) },
+    };
+    vm.runInNewContext(layout, { module: fixture, exports: fixture.exports, require: (id) => services[id] });
+    const html = renderToStaticMarkup(await fixture.exports.default({ children: "Pedido de prueba" }));
+    assert.match(html, /href="\/" aria-label="Tienda sintética"/);
+    if (logo) assert.match(html, /<img[^>]+alt="Tienda sintética"/);
+    else assert.match(html, />Tienda sintética<\/a>/);
+    assert.doesNotMatch(html, /JectStore/);
   }
 });

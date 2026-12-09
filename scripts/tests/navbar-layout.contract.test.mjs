@@ -44,6 +44,7 @@ async function renderNavbar({ baseline = false, data = categories, allowsCheckou
   const element = (type, props) => ({ type, props: props || {} });
   const calls = [];
   const dependencies = {
+    "@/utils/server/storefront-read-log": { logStorefrontReadFailure() {} },
     "next/link": { default: "Link", __esModule: true },
     "@/components/common/StorefrontLink": { default: "Link", __esModule: true },
     react: { Suspense: "Suspense" },
@@ -75,18 +76,23 @@ async function renderNavbar({ baseline = false, data = categories, allowsCheckou
   return { tree: plain(await fixtureModule.exports.default({ allowsCheckout, editorial })), calls: plain(calls) };
 }
 
-// Only layout classes and the new native tooltip may differ. Full link text,
-// aria-labels, destinations, branding, data requests and action props stay equal.
-const semantics = (value) => JSON.parse(JSON.stringify(value, (key, entry) => ["className", "title"].includes(key) ? undefined : entry));
+// Compare storefront semantics independently of layout, tooltips and the preview positioning hook.
+const semantics = (value) => JSON.parse(JSON.stringify(value, (key, entry) => (
+  ["className", "title", "data-storefront-pinned"].includes(key) ? undefined : entry
+)));
 
 test("navbar preserves long Unicode labels, branding, category limits, failure fallback and checkout permission", async () => {
   for (const data of [categories, [], null]) {
     for (const allowsCheckout of [true, false]) {
-      for (const branding of [null, { image: "/fixture-brand.svg", siteName: "Fixture merchant" }]) {
+      for (const branding of [null, { image: "/fixture-brand.svg", logo: "/fixture-brand.svg", siteName: "Fixture merchant" }]) {
         const props = { data, allowsCheckout, branding };
         const before = await renderNavbar({ ...props, baseline: true });
         const after = await renderNavbar(props);
+        assert.equal(after.calls[0][2].publicCatalog, true);
+        delete after.calls[0][2].publicCatalog;
         assert.deepEqual(semantics(after), semantics(before));
+        const pinned = nodes(after.tree, (node) => Object.hasOwn(node.props ?? {}, "data-storefront-pinned"));
+        assert.deepEqual(pinned.map((node) => [node.type, node.props["data-storefront-pinned"]]), [["header", ""]]);
         assert.equal(nodes(after.tree, (node) => node.type === "Cart").length, allowsCheckout ? 1 : 0);
         assert.equal(nodes(after.tree, (node) => node.type === "UserAccount").length, 1);
         assert.equal(nodes(after.tree, (node) => node.type === "ThemeSwitcher").length, 1);
@@ -103,6 +109,13 @@ test("navbar preserves long Unicode labels, branding, category limits, failure f
     assert.equal(link.props["aria-label"], `Ver productos de ${link.props.children}`);
     assert.equal(link.props.title, link.props.children);
   }
+});
+
+test("a favicon alone keeps the tenant name available as the visible logo fallback", async () => {
+  const { tree } = await renderNavbar({ branding: { image: "/fixture-favicon.svg", siteName: "Tienda de prueba" } });
+  const [logo] = nodes(tree, node => node.type === "LogoIcon");
+  assert.equal(logo.props.alt, "Tienda de prueba");
+  assert.equal(logo.props.src, undefined);
 });
 
 function checkLayout(tree, { editorial = false } = {}) {

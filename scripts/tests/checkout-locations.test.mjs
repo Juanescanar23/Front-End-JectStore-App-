@@ -225,12 +225,12 @@ test("real hook success callback navigates only on explicit success and shows va
     const notices = [], navigation = [], invalidations = [];
     const callback = arrowFromSource("src/utils/hooks/useCheckout.ts", "saveAddressToCheckout", {
       isCheckoutAddressSaveSuccessful: helper.isCheckoutAddressSaveSuccessful,
-      showToast: (...args) => notices.push(args), router: { replace: (value) => navigation.push(value) },
+      showToast: (...args) => notices.push(args), updateCheckoutStep: (...args) => navigation.push(args),
       queryClient: { invalidateQueries: (value) => invalidations.push(value) },
     }, "onSuccess");
     callback(result);
     if (result === addressResult) {
-      assert.deepEqual(navigation, ["/checkout?step=shipping"]);
+      assert.deepEqual(navigation, [["shipping", "replace"]]);
       assert.equal(invalidations.length, 2);
       assert.equal(notices[0][1], "success");
     } else {
@@ -253,13 +253,63 @@ test("real guest submit preserves fields and summary state on failure, then summ
       setBillingAddress: (value) => changes.push(["billing", value]), setShippingAddress: (value) => changes.push(["shipping", value]),
       setIsOpen: (value) => changes.push(["open", value]), console: { error: () => assert.fail("Unexpected handler failure") },
     });
-    const fields = { billing: { firstName: "DEMO", country: "CO", state: "Bogotá D.C.", phone: "2025550143" }, shipping: {}, useForShipping: true };
+    const fields = { billing: { firstName: "DEMO", address: "Calle 100 # 10-20", country: "CO", state: "Bogotá D.C.", phone: "2025550143" }, shipping: {}, useForShipping: true };
     const before = JSON.stringify(fields);
     await action(fields);
     assert.equal(JSON.stringify(fields), before);
+    assert.equal(submitted[0].billingAddress, "Calle 100 # 10-20");
     assert.equal(submitted[0].billingCountry, "CO");
     assert.equal(submitted[0].billingState, "DC");
     assert.equal(submitted[0].billingPhoneNumber, "2025550143");
     assert.equal(changes.length, result === addressResult ? 4 : 0);
   }
 });
+
+test("checkout uses the store country and Spanish labels with postcode rules from Laravel", () => {
+  const result = helper.parseCheckoutLocations({
+    store_country: "CO",
+    data: [
+      { code: "CO", name: "Colombia", postcode_required: false },
+      { code: "US", name: "United States", postcode_required: true },
+      { code: "AE", name: "United Arab Emirates", postcode_required: false },
+    ],
+  }, { data: {} });
+  assert.equal(result.storeCountry, "CO");
+  assert.equal(result.countries[1].name, "Estados Unidos");
+  assert.equal(helper.checkoutPostcodeRequired("CO", result), false);
+  assert.equal(helper.checkoutPostcodeRequired("AE", result), false);
+  assert.equal(helper.checkoutPostcodeRequired("US", result), true);
+});
+
+test("checkout accepts street punctuation and enforces the same 120-character limit as Laravel", () => {
+  for (const address of ["Calle 100 # 10-20", "Calle 100 No. 10-20", "Calle 100 10 20", "Av. de la Peña 3°/5º, Bogotá", "Á".repeat(120)]) {
+    assert.equal(helper.isValidCheckoutAddress(address), true, address);
+  }
+  for (const address of ["<b>33</b>", "Calle\n100", "🙂", "Á".repeat(121), ""]) {
+    assert.equal(helper.isValidCheckoutAddress(address), false);
+  }
+});
+
+for (const [country, postcodeRequired, postcode, callingCode, phone, address] of [
+  ["CO", false, "110111", "+57", "+573005550100", "Calle 12 # 6-03. Interior 2°"],
+  ["MX", true, "06600", "+52", "+525555550100", "Av. Reforma 120, Torre 2: apto 301"],
+  ["PE", false, "15001", "+51", "+51955550100", "Jr. Lima 240, piso 2º"],
+  ["AR", true, "C1425ABC", "+54", "+5491155550100", "Av. Corrientes 1234, 2° B"],
+  ["DO", false, "10101", "+1", "+18095550100", "Av. 27 de Febrero # 22"],
+  ["PA", false, "0801", "+507", "+50765550100", "Vía España, local 4 / 5"],
+  ["US", true, "33101-1234", "+1", "+12025550100", "150 Test Ave. Apt # 2"],
+  ["CA", true, "K1A 0B1", "+1", "+16135550100", "15 Test Ave. Unit 2"],
+  ["SV", false, "1101", "+503", "+50375550100", "Km 5 + 300"],
+  ["GT", false, "01010", "+502", "+50255550100", "Edificio A & B; entrada norte"],
+]) {
+  test(`checkout contract for ${country} uses its own postcode, address and dialing code`, () => {
+    const { storefrontMarket } = loader()("src/utils/storefront-market.ts");
+    assert.equal(helper.checkoutPostcodeRequired(country, catalog), postcodeRequired);
+    assert.equal(helper.CHECKOUT_POSTCODE.test(postcode), true);
+    assert.equal(helper.CHECKOUT_POSTCODE.test("A/<1>"), false);
+    assert.equal(helper.isValidCheckoutAddress(address), true);
+    assert.equal(storefrontMarket(country).callingCode, callingCode);
+    assert.equal(helper.CHECKOUT_PHONE.test(phone), true);
+    assert.equal(helper.CHECKOUT_PHONE.test(callingCode), false);
+  });
+}

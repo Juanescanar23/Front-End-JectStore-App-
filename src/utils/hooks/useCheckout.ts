@@ -12,6 +12,10 @@ import { ORDER_ID, IS_GUEST } from "@/utils/constants";
 import { isCheckoutAddressSaveSuccessful } from "@/utils/checkout-address-location";
 import { useRef } from "react";
 import { createCheckoutSubmissionGuard } from "@/utils/checkout-submit";
+import { checkoutGatewayPath, checkoutGatewayUrl } from "@/utils/checkout-gateway";
+import { updateCheckoutStep } from "@/utils/checkout-step";
+import { isWhatsAppOrderId, WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
+import { transferReceipt } from "@/utils/checkout-transfer";
 
 export interface InputDataTypes {
   input: {
@@ -30,23 +34,6 @@ interface savePaymentMethodsTypes {
   token: string;
   paymentMethod: string;
 }
-
-const getSafePaymentGatewayUrl = (value: unknown): string | null => {
-  if (typeof value !== "string") return null;
-
-  const candidate = value.trim();
-  if (!candidate) return null;
-
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "https:") return null;
-
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-};
-
 
 export const useCheckout = () => {
   const router = useRouter();
@@ -80,7 +67,7 @@ export const useCheckout = () => {
           showToast(responseData?.message as string, "success");
           queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
           queryClient.invalidateQueries({ queryKey: ["address"] });
-          router.replace("/checkout?step=shipping");
+          updateCheckoutStep("shipping", "replace");
         } else {
           showToast(response?.error?.message || "No pudimos guardar la dirección. Revisa los datos e inténtalo nuevamente.", "warning");
         }
@@ -119,7 +106,7 @@ export const useCheckout = () => {
       });
     },
     onError: (error) => {
-      showToast(error?.message || "Something went wrong", "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
     },
   });
 
@@ -131,14 +118,14 @@ export const useCheckout = () => {
 
       const response = await getShippingRates({ token });
       if (Array.isArray(response?.data)) {
-        showToast("Shipping rates loaded", "success");
+        showToast("Opciones de envío listas.", "success");
       } else {
-        showToast("No shipping rates found", "warning");
+        showToast("No hay opciones de envío para esta dirección. Revisa la dirección o escríbele a la tienda.", "warning");
       }
 
       return response;
     } catch (error: any) {
-      showToast(error?.message || "Something went wrong", "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
       throw error;
     }
   };
@@ -162,13 +149,13 @@ export const useCheckout = () => {
       if (isObject(responseData)) {
         showToast(responseData?.message as string, "success");
         queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
-        router.replace("/checkout?step=payment");
+        updateCheckoutStep("payment", "replace");
       } else {
-        showToast(response?.error?.message as string, "warning");
+        showToast((response?.error?.message as string) || "No pudimos completar este paso. Inténtalo de nuevo.", "warning");
       }
     },
     onError: (error) => {
-      showToast(error?.message as string, "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
     },
   });
 
@@ -196,30 +183,26 @@ export const useCheckout = () => {
             Authorization: `Bearer ${token}`,
           },
         }),
-      onSuccess: (response) => {
+      onSuccess: (response, { paymentMethod }) => {
         const responseData = response?.data?.createCheckoutPaymentMethod?.checkoutPaymentMethod;
-        const paymentGatewayUrl = getSafePaymentGatewayUrl(responseData?.paymentGatewayUrl);
-
-        if (isObject(responseData)) {
-          showToast(responseData?.message as string, "success");
-          queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
-
-          if (paymentGatewayUrl) {
-            window.location.assign(paymentGatewayUrl);
-            return;
-          }
-
-          if (typeof responseData?.paymentGatewayUrl === "string" && responseData?.paymentGatewayUrl.trim() !== "") {
-            showToast("La URL de pago recibida no es segura.", "warning");
-          }
-
-          router.replace("/checkout?step=review");
-        } else {
-          showToast(response?.error?.message as string, "warning");
+        if (responseData?.success !== true) {
+          showToast("No pudimos guardar el método de pago. Intenta de nuevo.", "warning");
+          return;
         }
+
+        if (checkoutGatewayPath(paymentMethod)) {
+          const paymentGatewayUrl = checkoutGatewayUrl(paymentMethod, responseData.paymentGatewayUrl);
+          if (paymentGatewayUrl) window.location.assign(paymentGatewayUrl);
+          else showToast("No pudimos abrir el pago. Tu carrito sigue disponible.", "warning");
+          return;
+        }
+
+        showToast("Método de pago guardado.", "success");
+        queryClient.invalidateQueries({ queryKey: ["cart-detail"] });
+        updateCheckoutStep("review", "replace", false);
       },
-      onError: (error) => {
-        showToast(error?.message as string, "danger");
+      onError: () => {
+        showToast("No pudimos guardar el método de pago. Intenta de nuevo.", "danger");
       },
     }
   );
@@ -246,30 +229,44 @@ export const useCheckout = () => {
         },
       }),
     onSuccess: (response) => {
+      const whatsappOrderId = response?.whatsappOrder?.id;
+      if (isWhatsAppOrderId(whatsappOrderId)) {
+        dispatch(clearCart());
+        router.replace(`${WHATSAPP_RECEIPT_PATH}/${whatsappOrderId}`);
+        return;
+      }
       const responseData = response?.data?.createCheckoutOrder?.checkoutOrder;
 
       if (isObject(responseData)) {
         showToast("Pedido realizado correctamente.", "success");
         setCookie(ORDER_ID, responseData?.orderId as string);
+        transferReceipt.save(responseData.orderId, responseData.transferInstructions);
         dispatch(clearCart())
         router.replace("/success");
       }
       else {
-        showToast(response?.error?.message as string, "warning");
+        showToast((response?.message as string) || (response?.error?.message as string) || "No pudimos completar este paso. Inténtalo de nuevo.", "warning");
       }
     },
     onError: (error) => {
-      showToast(error?.message as string, "danger");
+      showToast(error?.message || "No pudimos completar este paso. Inténtalo de nuevo.", "danger");
     },
   });
 
-  const SavePlaceOrder = async () => {
+  const SavePlaceOrder = async (whatsappCartId?: number) => {
     const token = getCartToken();
     return await submitOnce("order", async () => {
-      const response = await placeOrder({ token: token || "" });
+      const response = await placeOrder({
+        token: token || "",
+        ...(whatsappCartId !== undefined ? { whatsappCartId } : {}),
+      });
 
+      // Only a placed order (or WhatsApp order) ends the guest cart; a failed attempt keeps the cart and the address.
+      const checkoutOrder = response?.data?.createCheckoutOrder?.checkoutOrder;
+      const placed = Boolean(checkoutOrder && typeof checkoutOrder === "object" && checkoutOrder.orderId);
       const isGuest = getCookie(IS_GUEST);
-      if (isGuest === "true") {
+      const ended = whatsappCartId === undefined ? placed : isWhatsAppOrderId(response?.whatsappOrder?.id);
+      if (ended && isGuest === "true") {
         await resetGuestToken();
       }
       return response;

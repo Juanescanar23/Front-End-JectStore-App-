@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { TenantWhatsAppConfig } from "@/utils/whatsapp";
 import { storefrontCacheTags } from "../storefront-cache-scope";
@@ -17,7 +18,7 @@ const normalizeHost = (value?: string | null) =>
 const normalizeScheme = (value?: string | null) =>
   (value || FALLBACK_LANDLORD_SCHEME).replace(/:$/, "").toLowerCase();
 
-export async function getTenantWhatsAppConfig(): Promise<TenantWhatsAppConfig | null> {
+export const getTenantWhatsAppConfig = cache(async (): Promise<TenantWhatsAppConfig | null> => {
   const headerStore = await headers();
   const runtimeHost = normalizeHost(
     headerStore.get("x-forwarded-host") ?? headerStore.get("host"),
@@ -75,4 +76,4 @@ export async function getTenantWhatsAppConfig(): Promise<TenantWhatsAppConfig | 
   } catch {
     return null;
   }
-}
+});

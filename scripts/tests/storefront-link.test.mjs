@@ -20,12 +20,12 @@ function load(path) {
   const output = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   } }).outputText;
-  const module = { exports: {} };
+  const loaded = { exports: {} };
   new Function("require", "module", "exports", output)((name) => {
     assert.ok(Object.hasOwn(dependencies, name), name);
     return dependencies[name];
-  }, module, module.exports);
-  return module.exports;
+  }, loaded, loaded.exports);
+  return loaded.exports;
 }
 
 test("read-only preview suppresses all Link prefetch without changing anchors or public preferences", () => {
@@ -42,8 +42,8 @@ test("read-only preview suppresses all Link prefetch without changing anchors or
   for (const [href, prefetch] of [["/", undefined], ["/search", true], ["/search?q=fixture", false]]) {
     for (const readonlyPreview of [true, false]) {
       const link = React.createElement(StorefrontLink, {
-        href, prefetch, replace: true, onClick, ref, className: "incumbent", "aria-label": "Abrir", children: "Buscar",
-      });
+        href, prefetch, replace: true, onClick, ref, className: "incumbent", "aria-label": "Abrir",
+      }, "Buscar");
       const html = renderToStaticMarkup(React.createElement(session.SessionProvider, { readonlyPreview }, link));
       assert.equal(html, `<a href="${href}" class="incumbent" aria-label="Abrir">Buscar</a>`);
       assert.deepEqual(observed.pop(), { prefetch: readonlyPreview ? false : prefetch, replace: true, onClick, ref });

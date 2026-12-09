@@ -8,7 +8,11 @@ export const PRODUCT_CORE_FRAGMENT = gql`
     name
     urlKey
     price
-    specialPrice
+    storefrontPrice {
+      regular
+      final
+      currencyCode
+    }
     isSaleable
     images {
       url
@@ -43,7 +47,11 @@ export const PRODUCT_DETAILED_FRAGMENT = gql`
     description
     shortDescription
     price
-    specialPrice
+    storefrontPrice {
+      regular
+      final
+      currencyCode
+    }
     isSaleable
   }
 `;
@@ -66,7 +74,11 @@ export const PRODUCT_SECTION_FRAGMENT = gql`
     urlKey
     type
     price
-    specialPrice
+    storefrontPrice {
+      regular
+      final
+      currencyCode
+    }
     isSaleable
     images {
       url

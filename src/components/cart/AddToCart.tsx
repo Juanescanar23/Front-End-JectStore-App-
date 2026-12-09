@@ -21,7 +21,7 @@ function SubmitButton({
   isSaleable: boolean;
 }) {
   const buttonClasses =
-    "relative flex h-fit w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-4 text-sm font-semibold tracking-wide text-white transition hover:bg-neutral-800 lg:w-auto lg:min-w-[11.75rem]";
+    "sf-branded-action relative flex h-fit w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-4 text-sm font-semibold tracking-wide text-white transition hover:bg-neutral-800 lg:w-auto lg:min-w-[11.75rem]";
   const disabledClasses = "cursor-wait opacity-60";
 
   if (!isSaleable) {
@@ -66,7 +66,7 @@ function SubmitButton({
       }}
     >
       <div className="absolute left-0 ml-4">
-        {pending ? <LoadingDots className="mb-3 bg-white" /> : ""}
+        {pending ? <LoadingDots className="sf-branded-loading mb-3 bg-white" /> : ""}
       </div>
       Agregar al carrito
     </button>
@@ -95,7 +95,7 @@ function WhatsAppButton({
       className={clsx(
         "inline-flex h-fit w-full items-center justify-center rounded-full px-6 py-4 text-sm font-semibold transition lg:w-auto",
         primary
-          ? "border border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 lg:min-w-[13rem]"
+          ? "sf-branded-action border border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 lg:min-w-[13rem]"
           : "border border-neutral-900 bg-white text-neutral-900 hover:bg-neutral-900 hover:text-white lg:min-w-[9.75rem]",
       )}
     >
