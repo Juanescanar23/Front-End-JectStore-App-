@@ -12,10 +12,11 @@ export const ProductMoreDetails: FC<{
   additionalData: additionalDataTypes[];
   productId: string;
   reviews: any[];
+  showReviews: boolean;
   totalReview: number;
   expandedKeys: Set<string>;
   setExpandedKeys: (keys: Set<string>) => void;
-}> = ({ description, additionalData, reviews, productId, totalReview, expandedKeys, setExpandedKeys }) => {
+}> = ({ description, additionalData, reviews, showReviews, productId, totalReview, expandedKeys, setExpandedKeys }) => {
 
   const filterAdditionalData = additionalData.filter((item) => item?.attribute?.
     isVisibleOnFront == "1");
@@ -90,33 +91,35 @@ export const ProductMoreDetails: FC<{
           </AccordionItem>
 
           : null}
-        <AccordionItem
-          key="2"
-          classNames={{
-            title: "text-start",
-            trigger: "cursor-pointer",
-          }}
-          indicator={({ isOpen }) =>
-            isOpen ? (
-              <ChevronLeftIcon className="h-5 w-5 stroke-neutral-800 dark:stroke-white" />
+        {showReviews ? (
+          <AccordionItem
+            key="2"
+            classNames={{
+              title: "text-start",
+              trigger: "cursor-pointer",
+            }}
+            indicator={({ isOpen }) =>
+              isOpen ? (
+                <ChevronLeftIcon className="h-5 w-5 stroke-neutral-800 dark:stroke-white" />
+              ) : (
+                <ChevronRightIcon className="h-5 w-5 stroke-neutral-800 dark:stroke-white" />
+              )
+            }
+            aria-label="Calificaciones"
+            title="Calificaciones"
+          >
+            {totalReview > 0 ? (
+              <>
+                <ReviewDetail
+                  reviewDetails={reviews}
+                  totalReview={totalReview}
+                />
+              </>
             ) : (
-              <ChevronRightIcon className="h-5 w-5 stroke-neutral-800 dark:stroke-white" />
-            )
-          }
-          aria-label="Calificaciones"
-          title="Calificaciones"
-        >
-          {totalReview > 0 ? (
-            <>
-              <ReviewDetail
-                reviewDetails={reviews}
-                totalReview={totalReview}
-              />
-            </>
-          ) : (
-            <ReviewSection productId={productId} />
-          )}
-        </AccordionItem>
+              <ReviewSection productId={productId} />
+            )}
+          </AccordionItem>
+        ) : null}
       </Accordion>
     </div>
   );

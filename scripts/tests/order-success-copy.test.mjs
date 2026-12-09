@@ -12,10 +12,14 @@ const hookFile = "src/utils/hooks/useCheckout.ts";
 
 test("actual order confirmation keeps its markup/styles and native cookie hydration without promising email", () => {
   let orderId = null;
+  let instructions = null;
+  let stateIndex = 0;
+  let givenInstructions = null;
   const effects = [], frames = [], reads = [];
   const dependencies = {
     "react/jsx-runtime": jsx,
-    react: { useState: () => [orderId, (value) => { orderId = value; }], useEffect: (callback) => effects.push(callback) },
+    react: { useState: () => stateIndex++ % 2 === 0 ? [orderId, (value) => { orderId = value; }] : [instructions, (value) => { instructions = value; }], useEffect: (callback) => effects.push(callback) },
+    "@/utils/checkout-transfer": { transferReceipt: { take: () => givenInstructions } },
     "@/utils/constants": { ORDER_ID: "synthetic-order-cookie" },
     "@utils/getCartToken": { getCookie: (name) => { reads.push(name); return "37"; } },
   };
@@ -37,6 +41,13 @@ test("actual order confirmation keeps its markup/styles and native cookie hydrat
   frames[0]();
   assert.deepEqual(reads, ["synthetic-order-cookie"]);
   assert.equal(render(), expected("37"));
+  givenInstructions = "Cuenta de prueba <b>123</b>";
+  effects[1]();
+  frames[1]();
+  const transfer = render();
+  assert.match(transfer, /Transferencia bancaria/);
+  assert.match(transfer, /Por confirmar/);
+  assert.match(transfer, /Cuenta de prueba &lt;b&gt;123&lt;\/b&gt;/);
 });
 
 function actualOrderSuccess(scope) {
@@ -56,7 +67,17 @@ function actualOrderSuccess(scope) {
 
 function orderFixture() {
   const calls = [];
+  const whatsappHelpers = {};
+  const whatsappSource = readFileSync(path.join(root, "src/utils/whatsapp-order.ts"), "utf8");
+  const whatsappOutput = ts.transpileModule(whatsappSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function("exports", whatsappOutput)(whatsappHelpers);
+
   const callback = actualOrderSuccess({
+    transferReceipt: { save: (...args) => calls.push(["transferReceipt", ...args]) },
+    isWhatsAppOrderId: whatsappHelpers.isWhatsAppOrderId,
+    WHATSAPP_RECEIPT_PATH: whatsappHelpers.WHATSAPP_RECEIPT_PATH,
     isObject: (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length > 0,
     showToast: (...args) => calls.push(["toast", ...args]),
     setCookie: (...args) => calls.push(["cookie", ...args]), ORDER_ID: "synthetic-order-cookie",
@@ -72,6 +93,7 @@ test("actual native order callback uses Spanish success copy while preserving or
   assert.deepEqual(h.calls, [
     ["toast", "Pedido realizado correctamente.", "success"],
     ["cookie", "synthetic-order-cookie", "37"],
+    ["transferReceipt", "37", undefined],
     ["dispatch", { type: "cart/clear" }],
     ["replace", "/success"],
   ]);
@@ -81,4 +103,40 @@ test("order rejection retains its native warning and never emits the new success
   const h = orderFixture();
   h.callback({ error: { message: "Revisa los datos del pedido." } });
   assert.deepEqual(h.calls, [["toast", "Revisa los datos del pedido.", "warning"]]);
+});
+
+test("WhatsApp receipt clears the cart and advances only to its own receipt page", () => {
+  const h = orderFixture();
+  h.callback({ whatsappOrder: { id: 41 } });
+  assert.deepEqual(h.calls, [
+    ["dispatch", { type: "cart/clear" }],
+    ["replace", "/checkout/whatsapp-order/41"],
+  ]);
+});
+
+test("a transfer receipt is one-time, belongs to the matching order and is cleared by the next non-transfer purchase", () => {
+  const stored = new Map();
+  const storage = {
+    getItem: (key) => stored.get(key),
+    setItem: (key, value) => stored.set(key, value),
+    removeItem: (key) => stored.delete(key),
+  };
+  const output = ts.transpileModule(readFileSync(path.join(root, "src/utils/checkout-transfer.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  new Function("exports", "sessionStorage", output)(exports, storage);
+  const { transferReceipt } = exports;
+  transferReceipt.save("38", "Datos de prueba");
+  assert.equal(transferReceipt.take("37"), null);
+  transferReceipt.save("38", "Datos de prueba");
+  assert.equal(transferReceipt.take("38"), "Datos de prueba");
+  assert.equal(transferReceipt.take("38"), null);
+  transferReceipt.save("38", "Datos de prueba");
+  transferReceipt.save("39", null);
+  assert.equal(transferReceipt.take("38"), null);
+
+  const order = orderFixture();
+  order.callback({ data: { createCheckoutOrder: { checkoutOrder: { orderId: "38", transferInstructions: "Datos de prueba" } } } });
+  assert.deepEqual(order.calls[2], ["transferReceipt", "38", "Datos de prueba"]);
 });

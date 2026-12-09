@@ -170,6 +170,33 @@ body {
   font-family: var(--font-outfit), system-ui, sans-serif;
 }
 
+@layer utilities {
+  [data-sf-brand] .sf-branded-action:not(:disabled) {
+    background-color: var(--sf-action);
+    border-color: var(--sf-action);
+    color: var(--sf-action-content);
+  }
+
+  [data-sf-brand] .sf-branded-action:not(:disabled):not([aria-disabled="true"]):hover {
+    background-color: var(--sf-action-hover);
+    opacity: 1;
+  }
+
+  [data-sf-brand] .sf-branded-action:not(:disabled):not([aria-disabled="true"]):active {
+    background-color: var(--sf-action-active);
+  }
+
+  [data-sf-brand] .sf-branded-action .sf-branded-loading {
+    background-color: currentColor;
+  }
+}
+
+/* Preview positioning overrides Tailwind's fixed and sticky utilities. */
+#next-storefront-preview [data-storefront-pinned] {
+  position: relative;
+  inset: auto;
+}
+
 @layer components {
   /* Inspection feedback belongs only to the authorized editor preview. */
   #next-storefront-preview [data-storefront-section-id] {

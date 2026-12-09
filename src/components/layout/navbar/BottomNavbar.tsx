@@ -38,7 +38,7 @@ const BottomNavbar = memo(function BottomNavbar({
     );
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden" data-storefront-pinned="">
       <nav className="px-3 h-16 border-t border-neutral-200 bg-white dark:border-neutral-800 dark:bg-black">
         <div className="flex h-full items-center justify-between">
           <Link

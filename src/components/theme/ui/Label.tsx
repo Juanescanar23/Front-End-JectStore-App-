@@ -6,13 +6,15 @@ const Label = ({
   title,
   amount,
   currencyCode,
+  previousAmount,
   page,
   position = "bottom",
 }: {
   title: string;
   amount: string;
   page?: string;
-  currencyCode: string;
+  currencyCode?: string | null;
+  previousAmount?: string | null;
   position?: "bottom" | "center" | "left";
 }) => {
   return (
@@ -46,6 +48,13 @@ const Label = ({
           >
             <LeftArrow />
           </button>
+        ) : previousAmount ? (
+          <div className="flex-none rounded-full bg-blue-600 p-2 text-right text-white">
+            <Price amount={amount} className="text-sm" currencyCode={currencyCode} />
+            <del className="block text-xs">
+              <Price amount={previousAmount} currencyCode={currencyCode} />
+            </del>
+          </div>
         ) : (
           <Price
             amount={amount}

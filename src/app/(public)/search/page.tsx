@@ -21,6 +21,7 @@ import {
   resolveSortToStorefrontFilters,
 } from "@/utils/storefront-filters";
 import { getRequestBaseUrl } from "@/utils/server/request-base-url";
+import StorefrontVisit from "@/components/common/StorefrontVisit";
 const Pagination = dynamicImport(
   () => import("@/components/catalog/Pagination")
 );
@@ -109,6 +110,8 @@ export default async function SearchPage({
       ...resolveSortToStorefrontFilters(sort),
     },
     searchParams: params || {},
+    // The general search has no filter menus: links with extra parameters still load.
+    allowedKeys: new Set<string>(),
   });
 
   let data: ProductsResponse | null = null;
@@ -117,10 +120,7 @@ export default async function SearchPage({
     data = await graphqlRequest<ProductsResponse>(
       GET_PRODUCTS,
       { input },
-      {
-        tags: ["products"],
-        life: "minutes",
-      }
+      { noCache: true }
     );
   } catch (error) {
     console.error("Unable to resolve storefront search page:", error);
@@ -128,7 +128,7 @@ export default async function SearchPage({
     return (
       <SearchFallback
         title="No pudimos cargar el catálogo"
-        description="La búsqueda del tenant no está disponible temporalmente. Puedes volver al inicio e intentarlo de nuevo en unos minutos."
+        description="No pudimos cargar los productos. Vuelve al inicio e inténtalo de nuevo en unos minutos."
       />
     );
   }
@@ -146,7 +146,7 @@ export default async function SearchPage({
 
   return (
     <>
-
+      <StorefrontVisit pageType="search" term={typeof searchValue === "string" ? searchValue : undefined} results={totalCount} />
       <MobileSearchBar />
       <h2 className="text-2xl sm:text-4xl font-semibold mx-auto mt-7.5 w-full max-w-screen-2xl my-3 mx-auto px-4 xss:px-7.5">
         Todos los productos destacados

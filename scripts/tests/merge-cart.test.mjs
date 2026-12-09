@@ -98,6 +98,7 @@ test("actual route and GraphQL wrapper keep the verified customer session bearer
     "@utils/auth": { createTenantAuthOptions: (host) => ({ host }) },
     "@/utils/request-host": { requestHost: (headers) => headers.get("host") },
     "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+    "@/utils/server/storefront-theme": { getStorefrontTheme: async () => [] },
     "@/utils/graphql-endpoint": {
       resolveServerGraphqlUrl: () => "http://127.0.0.1:9/graphql",
       buildTenantForwardHeaders: (host) => ({ "x-tenant-host": host }),

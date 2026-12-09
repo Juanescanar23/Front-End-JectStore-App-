@@ -48,6 +48,7 @@ export async function getProductWithSwatchAndReview(urlKey: string) {
       GET_PRODUCT_SWATCH_REVIEW,
       { input },
       {
+        publicCatalog: true,
         tags: ["swatch-and-reviews", `product-${urlKey}`],
         life: "hours",
       }

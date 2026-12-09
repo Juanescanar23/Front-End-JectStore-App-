@@ -51,6 +51,8 @@ function load(file, dependencies, exportName = "default", globals = {}) {
   return exportName === null ? fixture.exports : fixture.exports[exportName];
 }
 
+const gatewayContracts = load("src/utils/checkout-gateway.ts", {}, null);
+
 function checkout(step, isLoading = false) {
   const component = load(checkoutFile, {
     "react/jsx-runtime": jsx,
@@ -63,6 +65,10 @@ function checkout(step, isLoading = false) {
     "./stepper": { default: "Stepper", __esModule: true },
     "@utils/helper": { useAddressesFromApi: () => ({ billingAddress: null, shippingAddress: null }) },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
+    "next/navigation": { useSearchParams: () => null },
+    "@/utils/checkout-step": load("src/utils/checkout-step.ts", {}, null),
+    "@/utils/whatsapp-order": load("src/utils/whatsapp-order.ts", {}, null),
     "./checkout-theme.css": {},
   });
   return component({ step });
@@ -88,7 +94,7 @@ test("checkout uses an opt-in themed surface without descendant color overrides 
       for (const unchanged of ["rounded-[28px]", "px-4", "py-4", "sm:px-6", "lg:px-8"]) {
         assert.ok(tokens(panel[0]).has(unchanged), `Preserve checkout presentation: ${unchanged}`);
       }
-      assert.equal(nodes(panel[0], (node) => node.type === (loading ? "CheckoutSkeleton" : "Stepper")).length, 1);
+      assert.equal(nodes(panel[0], (node) => node.type === (loading && step !== "email" ? "CheckoutSkeleton" : "Stepper")).length, 1);
       assert.equal(nodes(panel[0], (node) => node.type === "CheckoutCart").length, 0);
     }
   }
@@ -146,7 +152,8 @@ const proceedComponent = load("src/components/checkout/stepper/ProceedToCheckout
   "react-dom": { useFormStatus: () => ({ pending: false }) },
   "@components/common/icons/LoadingDots": { default: "span", __esModule: true },
 }, "ProceedToCheckout");
-const locationHelpers = load("src/utils/checkout-address-location.ts", {}, null);
+const market = load("src/utils/storefront-market.ts", {}, null);
+const locationHelpers = load("src/utils/checkout-address-location.ts", { "./storefront-market": market }, null);
 const address = { firstName: "Nombre de prueba", lastName: "Apellido", companyName: "Empresa de prueba", email: "qa@example.invalid", address: "Dirección de prueba", city: "Bogotá", state: "DC", country: "CO", postcode: "110111", phone: "2025550143" };
 const interop = (component) => ({ default: component, __esModule: true });
 
@@ -160,6 +167,8 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "next/link": interop(({ children, ...props }) => React.createElement("a", props, children)),
     "@/components/common/StorefrontLink": interop(({ children, ...props }) => React.createElement("a", props, children)),
     "next/navigation": { useRouter: () => ({ push() {} }) },
+    "@/utils/checkout-step": { updateCheckoutStep() {} },
+    "@/utils/whatsapp-order": load("src/utils/whatsapp-order.ts", {}, null),
     "@/store/local-storage": { EMAIL: "email", getLocalStorage: () => email, setLocalStorage() {} },
     "@/store/slices/cart-slice": { setCheckoutAddresses: (value) => value },
     "@/utils/type-guards": { isObject: (value) => Boolean(value) && typeof value === "object" },
@@ -167,6 +176,12 @@ function checkoutComponent(file, { email = "qa@example.invalid", open, pending =
     "@/utils/constants": { IS_VALID_ADDRESS: /./, IS_VALID_PHONE: /./, IS_VALID_INPUT: /./ },
     "@utils/constants": { EMAIL_REGEX: /./ },
     "@/utils/checkout-address-location": locationHelpers,
+    "@/utils/checkout-gateway": gatewayContracts,
+    "@/providers/StorefrontCurrencyProvider": { useStorefrontMoneyLocale: () => undefined },
+    "@/utils/storefront-market": market,
+    "@/providers/StorefrontCurrencyProvider": { useStorefrontCurrency: () => "USD", useStorefrontMoneyLocale: () => "en-US" },
+    "@/utils/storefront-money": load("src/utils/storefront-money.ts", {}, null),
+    "@/utils/checkout-shipping": load("src/utils/checkout-shipping.ts", {}, null),
     "@components/common/form/Input": interop(inputComponent),
     "@components/theme/ui/element/Checkbox": interop(checkboxComponent),
     "./ProceedToCheckout": { ProceedToCheckout: proceedComponent },
@@ -184,7 +199,7 @@ function htmlFor(file, props, options) {
 // React's SSR renderer uses getServerSnapshot, as does the first hydration
 // render. The client-phase fixture selects getSnapshot explicitly; browser
 // hydration itself is verified separately by the native-browser QA gate.
-function hydrationMarkup({ phase = "server", guest = false, email = null, cached = false, blockedStorage = false } = {}) {
+function hydrationMarkup({ phase = "server", guest = false, email = null, cached = false, blockedStorage = false, step = "email" } = {}) {
   const reads = { storage: 0, upstream: 0, writes: 0 };
   const proof = "synthetic-offline-cart-proof";
   const envelope = encodeURIComponent(`${Buffer.from("{}").toString("base64")}.${Buffer.from(encodeURIComponent(JSON.stringify({ sessionToken: proof }))).toString("base64")}.guest`);
@@ -221,7 +236,7 @@ function hydrationMarkup({ phase = "server", guest = false, email = null, cached
   }, "useAddress");
   const Email = load("src/components/checkout/stepper/Email.tsx", {
     ...sharedReact, "react-hook-form": hookForm,
-    "next/navigation": { useRouter: () => ({ push() { reads.writes++; } }) },
+    "@/utils/checkout-step": { updateCheckoutStep() { reads.writes++; } },
     "@/store/local-storage": storage,
     "next/link": interop(({ children, ...props }) => React.createElement("a", props, children)),
     "@components/common/form/Input": interop(inputComponent),
@@ -253,8 +268,12 @@ function hydrationMarkup({ phase = "server", guest = false, email = null, cached
     "@/utils/hooks/useCartDetail": { useCartDetail() { const result = useCartDetail(); state.isLoading = result.isLoading; return result; } },
     "./checkout-cart/CheckoutCart": interop(() => React.createElement("div", { "data-offline-summary": true })),
     "./stepper": interop(Stepper),
-    "@utils/helper": { useAddressesFromApi() { useAddress(); return { billingAddress: null, shippingAddress: null }; } },
+    "@utils/helper": { useAddressesFromApi(enabled) { reads.addressEnabled = enabled; useAddress(enabled); return { billingAddress: null, shippingAddress: null }; } },
     "@/utils/hooks/useScrollTo": { useScrollToTop() {} },
+    "@/utils/checkout-gateway": gatewayContracts,
+    "next/navigation": { useSearchParams: () => new URLSearchParams({ step }) },
+    "@/utils/checkout-step": load("src/utils/checkout-step.ts", {}, null),
+    "@/utils/whatsapp-order": load("src/utils/whatsapp-order.ts", {}, null),
     "./checkout-theme.css": {},
   });
   const client = new reactQuery.QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -283,12 +302,17 @@ test("SSR and initial hydration snapshots match with a cold guest cookie, no coo
   }
 });
 
-test("after hydration the existing guest loading gate remains until cart data arrives", () => {
-  const pending = hydrationMarkup({ phase: "client", guest: true, email: "synthetic@example.invalid" });
+test("contact is interactive before the cart resolves, but later steps remain gated", () => {
+  const contact = hydrationMarkup({ phase: "client", guest: true, email: "synthetic@example.invalid" });
+  assert.match(contact.html, /<input[^>]*name="email"/);
+  assert.doesNotMatch(contact.html, /data-offline-summary/);
+  assert.equal(contact.reads.addressEnabled, false);
+  const pending = hydrationMarkup({ phase: "client", guest: true, email: "synthetic@example.invalid", step: "address" });
   assert.match(pending.html, /Cargando\.\.\./);
   assert.doesNotMatch(pending.html, /Finaliza tu compra|synthetic@example/);
+  assert.equal(pending.reads.addressEnabled, true);
   assert.equal(pending.reads.storage, 0);
-  const ready = hydrationMarkup({ phase: "client", guest: true, cached: true, email: "synthetic@example.invalid" });
+  const ready = hydrationMarkup({ phase: "client", guest: true, cached: true, email: "synthetic@example.invalid", step: "address" });
   assert.match(ready.html, /Finaliza tu compra/);
   assert.match(ready.html, /synthetic@example.invalid/);
   assert.doesNotMatch(ready.html, /<form\b|Cargando\.\.\./);
@@ -301,7 +325,7 @@ test("after hydration absent email keeps its existing form and saved email keeps
     assert.match(empty.html, /<input[^>]*name="email"/);
     assert.doesNotMatch(empty.html, />Cambiar<\/button>/);
   }
-  const saved = hydrationMarkup({ phase: "client", email: "synthetic@example.invalid" });
+  const saved = hydrationMarkup({ phase: "client", email: "synthetic@example.invalid", step: "address" });
   assert.match(saved.html, /synthetic@example.invalid/);
   assert.match(saved.html, />Cambiar<\/button>/);
   assert.doesNotMatch(saved.html, /<form\b/);
@@ -449,6 +473,8 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
     "@/utils/hooks/useScrollTo": { useScrollTo: () => () => {} },
     "@utils/cart/normalize": { resolveCartItemImage: () => "/image/placeholder.webp" },
     "@components/theme/ui/Price": { Price: prices },
+    "@/components/checkout/ShippingAmount": { ShippingAmount: load("src/components/checkout/ShippingAmount.tsx",
+      { ...sharedReact, "@/components/theme/ui/Price": { Price: prices } }, "ShippingAmount") },
     "@heroui/accordion": { Accordion: hero.Accordion, AccordionItem: hero.AccordionItem },
     "@heroicons/react/24/outline": { ChevronLeftIcon: "svg", ChevronRightIcon: "svg" },
     "@utils/helper": { createUrl: (url) => url },
@@ -466,6 +492,8 @@ test("desktop and real HeroUI mobile summary keep paired surfaces, text and keyb
   assert.match(html, /focus-visible:outline-sf-focus/);
   assert.match(html, /Resumen del pedido/);
   assert.match(html, /Producto de prueba/);
+  assert.match(html, /1 producto listo para comprar/);
+  assert.doesNotMatch(html, /FIXTURE/);
   assert.doesNotMatch(html, /mobile-heading|\bbg-white(?:\/95)?\b/);
   for (const geometry of ["fixed bottom-0 left-0 z-50", "rounded-[28px]", "lg:hidden", "hidden lg:block"]) assert.ok(html.includes(geometry), geometry);
 });

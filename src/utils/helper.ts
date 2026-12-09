@@ -329,29 +329,6 @@ export const getValidTitle = (text: string) => {
 }
 
 
-export function safePriceValue(product: ProductData): number {
-  const getNumber = (value: unknown): number => {
-    if (typeof value === "number") return value;
-    if (typeof value === "string") {
-      const parsed = parseFloat(value);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      typeof (value as { value?: number }).value === "number"
-    ) {
-      return (value as { value: number }).value;
-    }
-    return 0;
-  };
-
-  const special = getNumber(product?.specialPrice);
-  if (special > 0) return special;
-
-  return getNumber(product?.price);
-}
-
 export function safeCurrencyCode(product: ProductData): string | undefined {
   if (product?.priceHtml?.currencyCode) return product.priceHtml.currencyCode;
 
@@ -368,14 +345,15 @@ export function safeCurrencyCode(product: ProductData): string | undefined {
 }
 
 
-export const useAddressesFromApi = (): {
+export const useAddressesFromApi = (enabled = true): {
   billingAddress: MappedCheckoutAddress | null;
   shippingAddress: MappedCheckoutAddress | null;
+  isLoading: boolean;
 } => {
-  const { data } = useAddress();
+  const { data, isLoading } = useAddress(enabled);
   const address = data?.data?.edges;
   if (!Array.isArray(address))
-    return { billingAddress: null, shippingAddress: null };
+    return { billingAddress: null, shippingAddress: null, isLoading };
 
   const billingNode = address.find((a) => a.node?.addressType === "cart_billing")
     ?.node;
@@ -405,6 +383,7 @@ export const useAddressesFromApi = (): {
   return {
     billingAddress: mapNode(billingNode),
     shippingAddress: mapNode(shippingNode),
+    isLoading,
   };
 };
 

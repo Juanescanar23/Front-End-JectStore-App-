@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import Link from "@/components/common/StorefrontLink";
 import { Suspense } from "react";
 import MobileMenu from "./MobileMenu";
@@ -25,12 +26,13 @@ export default async function Navbar({
     slug: string;
   }> = [];
 
+  const brandingRequest = getStorefrontSeoPayload();
   try {
     if (!editorial?.menu_links.length) {
     const data = await graphqlRequest<any>(
       GET_TREE_CATEGORIES,
       { getCategoryTree: true },
-      { tags: ["categories"], life: "hours" }
+      { publicCatalog: true, tags: ["categories"], life: "hours" }
     );
 
     const categories = Array.isArray(data?.homeCategories)
@@ -49,11 +51,11 @@ export default async function Navbar({
       .filter((item: any) => item.name && item.slug);
     }
   } catch (error) {
-    console.error("Unable to resolve navbar categories:", error);
+    logStorefrontReadFailure("HomeCategories", error);
   }
 
-  const branding = await getStorefrontSeoPayload();
-  const logoSrc = editorial?.logo_url || branding?.image;
+  const branding = await brandingRequest;
+  const logoSrc = editorial?.logo_url || branding?.logo;
   const logoAlt = editorial?.brand_name || branding?.siteName || branding?.title || "JectStore";
 
   const menuData: Array<{ id: string; name: string; slug: string; href?: string }> = editorial?.menu_links.length ? editorial.menu_links.map((link, index) => ({ id: `editorial-${index}`, name: link.label, slug: "", href: link.url })) : [
@@ -63,7 +65,7 @@ export default async function Navbar({
 
   return (
     <>
-      <header className="sticky top-0 z-10" data-storefront-section-id={editorial ? "region-header" : undefined}>
+      <header className="sticky top-0 z-10" data-storefront-pinned="" data-storefront-section-id={editorial ? "region-header" : undefined}>
         <nav className="relative flex flex-col items-center justify-between gap-4 bg-neutral-50 p-4 dark:bg-neutral-900 md:flex-row lg:px-6 lg:py-4">
           <div className="flex w-full items-center justify-between gap-0 sm:gap-4">
             <div className="flex min-w-0 max-w-fit items-center gap-2 lg:max-w-[50%] xl:gap-6">

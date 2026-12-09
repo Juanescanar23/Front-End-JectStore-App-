@@ -23,10 +23,7 @@ export async function RelatedProductsSection({
           {
             input,
           },
-          {
-            tags: ["related-products", `product-${urlKey}`],
-            life: "hours",
-          }
+          { publicCatalog: true, tags: ["products"], life: "seconds" }
         );
     
         return dataById?.products?.data?.[0] || null;

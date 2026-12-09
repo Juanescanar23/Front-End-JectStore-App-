@@ -1,4 +1,4 @@
-import { DEFAULT_OPTION } from "@/utils/constants";
+import { ShippingAmount } from "@/components/checkout/ShippingAmount";
 import { GridTileImage } from "@components/theme/ui/grid/Tile";
 import { Price } from "@components/theme/ui/Price";
 import { resolveCartItemImage } from "@utils/cart/normalize";
@@ -10,14 +10,14 @@ type MerchandiseSearchParams = {
   [key: string]: string;
 };
 
-export default function CheckoutCart({ cartItems, selectedShippingRate: _id }: { cartItems: any, selectedShippingRate?: any }) {
+export default function CheckoutCart({ cartItems, selectedShippingRate }: { cartItems: any, selectedShippingRate?: any }) {
 
   const cart = Array.isArray(cartItems?.items?.edges)
     ? cartItems?.items?.edges
     : [];
   return (
     <>
-      <CartItemAccordion cartItems={cartItems} />
+      <CartItemAccordion cartItems={cartItems} selectedShippingRate={selectedShippingRate} />
       <aside className="hidden lg:block">
         <div className="overflow-hidden rounded-[28px] border border-sf-border bg-sf-surface shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
           <div className="border-b border-sf-border px-6 py-6">
@@ -30,7 +30,7 @@ export default function CheckoutCart({ cartItems, selectedShippingRate: _id }: {
                   Tu pedido
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-sf-muted">
-                  {cart.length} {cart.length === 1 ? "producto" : "productos"} listos para compra.
+                  {cart.length} {cart.length === 1 ? "producto listo" : "productos listos"} para comprar
                 </p>
               </div>
 
@@ -61,23 +61,18 @@ export default function CheckoutCart({ cartItems, selectedShippingRate: _id }: {
                       >
                         <div className="relative h-24 w-24 cursor-pointer rounded-2xl bg-sf-subtle xl:h-28 xl:w-28">
                           <GridTileImage
-                            alt={item?.node?.baseImage || item?.product?.name}
+                            key={imageSrc}
+                            alt={item?.node?.name || ''}
                             className="h-full w-full object-cover"
                             height={112}
                             src={imageSrc || NOT_IMAGE}
                             width={112}
-                            onError={(e) => (e.currentTarget.src = NOT_IMAGE)}
                           />
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col text-base">
                           <h1 className="line-clamp-2 font-outfit text-lg font-medium text-sf-content">
                             {item?.node?.name}
                           </h1>
-                          {item.name !== DEFAULT_OPTION ? (
-                            <p className="mt-1 text-sm font-normal text-sf-muted">
-                              {item?.node?.sku}
-                            </p>
-                          ) : null}
                           <span className="mt-2 font-normal text-sf-muted">
                             Cantidad: {item?.node?.quantity}
                           </span>
@@ -116,16 +111,7 @@ export default function CheckoutCart({ cartItems, selectedShippingRate: _id }: {
               <p className="font-outfit text-base font-normal text-sf-muted">
                 Envío
               </p>
-              {cartItems?.shippingAmount ? (
-                <Price
-                  amount={cartItems?.shippingAmount}
-                  className="text-right text-base text-sf-content"
-                />
-              ) : (
-                <p className="text-right text-base text-sf-muted">
-                  Calculado en el siguiente paso
-                </p>
-              )}
+              <ShippingAmount amount={cartItems?.shippingAmount} selected={selectedShippingRate} />
             </div>
 
             <div className="my-6 flex items-center justify-between">

@@ -4,11 +4,12 @@ import Grid from "@/components/theme/ui/grid/Grid";
 import AddToCartButton from "@/components/theme/ui/AddToCartButton";
 import { NextImage } from "@/components/common/NextImage";
 import { Price } from "@/components/theme/ui/Price";
+import { resolveProductPrice, type StorefrontPrice } from "@/utils/storefront-money";
 
 export const ProductCard: FC<{
   currency?: string | null;
-  price: string;
-  specialPrice?: string;
+  price?: string | number | null;
+  storefrontPrice?: StorefrontPrice | null;
   imageUrl: string;
   product: {
     urlKey: string;
@@ -17,7 +18,10 @@ export const ProductCard: FC<{
     type: string;
     isSaleable?: boolean | string | null;
   };
-}> = ({ currency, price, specialPrice, imageUrl, product }) => {
+}> = ({ currency, price, storefrontPrice, imageUrl, product }) => {
+  const displayedPrice = resolveProductPrice(storefrontPrice, price, currency);
+  const showFromPrice = product.type === "configurable";
+
   return (
     <Grid.Item
       key={product.id}
@@ -52,28 +56,21 @@ export const ProductCard: FC<{
           {product?.name}
         </h3>
 
-        <div className="flex items-center gap-2">
-          {product?.type === "configurable" && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {showFromPrice && (
             <span className="text-xs text-gray-600 dark:text-gray-400 md:text-sm">
               Desde
             </span>
           )}
-          {product?.type === "simple" && specialPrice ? (
-            <>
-              <div className="flex items-center gap-2">
-                <Price
-                  amount={specialPrice}
-                  className="text-xs font-semibold md:text-sm"
-                  currencyCode={currency}
-                />
-              </div>
-            </>
-          ) : (
-            <Price
-              amount={price}
-              className="text-xs font-semibold md:text-sm"
-              currencyCode={currency}
-            />
+          <Price
+            amount={displayedPrice.amount}
+            className="text-xs font-semibold md:text-sm"
+            currencyCode={displayedPrice.currencyCode}
+          />
+          {!showFromPrice && displayedPrice.previousAmount !== null && (
+            <del className="text-xs text-gray-600 dark:text-gray-400">
+              <Price amount={displayedPrice.previousAmount} currencyCode={displayedPrice.currencyCode} />
+            </del>
           )}
         </div>
       </div>

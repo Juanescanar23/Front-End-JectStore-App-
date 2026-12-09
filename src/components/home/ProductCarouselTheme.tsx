@@ -10,24 +10,23 @@ const Theme = ({ title, description, products, currency }: ProductsSectionProps 
         <h2 className="mb-4 font-outfit text-xl md:text-4xl font-semibold text-black dark:text-white">
           {title}
         </h2>
-        <p className="text-sm md:text-base font-normal text-black/60 dark:text-neutral-300">
+        {description && <p className="text-sm md:text-base font-normal text-black/60 dark:text-neutral-300">
           {description}
-        </p>
+        </p>}
       </div>
 
       <div className="w-full pb-6 pt-1">
         <ul className="m-0 grid grid-cols-2 justify-center gap-5 md:gap-11.5 p-0 xss:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
          {products.map((item, index) => {
                  const imageUrl = getProductImageUrl(item);
-                 const price = item?.price ?? "0";
-                 const specialPrice = item?.specialPrice ?? null;
 
             return (
               <ProductCard
                 key={item.id ?? index}
                 currency={currency}
                 imageUrl={imageUrl || ""}
-                price={String(price)}
+                price={item.price}
+                storefrontPrice={item.storefrontPrice}
                 product={{
                   urlKey: item.urlKey || item.sku,
                   name: item?.name || item.sku,
@@ -35,7 +34,6 @@ const Theme = ({ title, description, products, currency }: ProductsSectionProps 
                   type: item.type,
                   isSaleable : item.isSaleable
                 }}
-                specialPrice={specialPrice ? String(specialPrice) : undefined}
               />
             );
           })}

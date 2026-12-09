@@ -163,15 +163,15 @@ class PreviewElement {
   }
   getAttribute(name) { return this.attributes[name] ?? null; }
   contains(element) { for (let node = element; node; node = node.parent) if (node === this) return true; return false; }
+  matches(selector) {
+    return (selector === '[data-storefront-section-id]' && Boolean(this.getAttribute('data-storefront-section-id')))
+      || (selector === 'button[type="button"]' && this.tagName === 'BUTTON' && this.getAttribute('type') === 'button')
+      || (selector === 'nav[data-next-preview-local-controls="creative-covers"]' && this.tagName === 'NAV'
+        && this.getAttribute('data-next-preview-local-controls') === 'creative-covers')
+      || selector.split(',').includes(this.tagName.toLowerCase());
+  }
   closest(selector) {
-    for (let node = this; node; node = node.parent) {
-      if (selector === '[data-storefront-section-id]' && node.getAttribute('data-storefront-section-id')) return node;
-      if (selector === 'button[type="button"]' && node.tagName === 'BUTTON' && node.getAttribute('type') === 'button') return node;
-      if (selector === 'nav[data-next-preview-local-controls="creative-covers"]' && node.tagName === 'NAV'
-        && node.getAttribute('data-next-preview-local-controls') === 'creative-covers') return node;
-      if (selector.split(',').includes(node.tagName.toLowerCase())) return node;
-    }
-    return null;
+    return this.matches(selector) ? this : (this.parent?.closest(selector) ?? null);
   }
   getBoundingClientRect() { return { left: 0, top: 0, right: 400, bottom: 200, width: 400, height: 200 }; }
 }

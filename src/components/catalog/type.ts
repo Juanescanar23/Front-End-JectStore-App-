@@ -1,3 +1,5 @@
+import type { StorefrontPrice } from "@/utils/storefront-money";
+
 export interface CacheImage {
   smallImageUrl?: string | null;
   mediumImageUrl?: string | null;
@@ -29,7 +31,7 @@ export interface ProductSectionNode {
   name?: string;
   baseImageUrl?: string | null;
   price?: number | string | null;
-  specialPrice?: number | string | null;
+  storefrontPrice?: StorefrontPrice | null;
   isSaleable?: boolean | null;
   commerce?: ProductCommerce | null;
   cacheBaseImage?: CacheImage[] | CacheImage | null;
@@ -110,12 +112,13 @@ export interface ProductReviewNode {
 }
 
 export interface ProductData {
+  categories?: ProductNode["categories"];
   id?: string;
   sku?: string;
   type?: string;
   name?: string;
   price?: { value?: number; currencyCode?: string } | number | string | null;
-  specialPrice?: number | string | null;
+  storefrontPrice?: StorefrontPrice | null;
   priceHtml?: { currencyCode?: string } | null;
   shortDescription?: string;
   description?: string;

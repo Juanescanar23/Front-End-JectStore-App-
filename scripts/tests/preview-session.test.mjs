@@ -20,6 +20,8 @@ function loader(mocks = {}) {
     cache.set(file, loaded);
     const localRequire = (name) => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
+      // The Next server compiler resolves this marker to an empty module.
+      if (name === "server-only") return {};
       if (name.endsWith(".css")) return {};
       if (name.startsWith(".")) return load(resolve(dirname(file), name));
       if (name.startsWith("@/")) return load(`src/${name.slice(2)}`);

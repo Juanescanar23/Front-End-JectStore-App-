@@ -12,7 +12,7 @@ export function loader(mocks = {}) {
     const file = [target, target + '.ts', target + '.tsx'].find(existsSync);
     if (!file) throw Error('Missing local source ' + relative);
     if (cache.has(file) && sourceOverride === undefined) return cache.get(file).exports;
-    const module = { exports: {} }; cache.set(file, module);
+    const loaded = { exports: {} }; cache.set(file, loaded);
     const source = sourceOverride ?? readFileSync(file, 'utf8');
     const output = ts.transpileModule(source, { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
     new Function('require', 'module', 'exports', output)(name => {
@@ -21,8 +21,8 @@ export function loader(mocks = {}) {
       if (name.startsWith('.')) return load(resolve(dirname(file), name));
       for (const [prefix, replacement] of [['@/', 'src/'], ['@components/', 'src/components/'], ['@utils/', 'src/utils/']]) if (name.startsWith(prefix)) return load(replacement + name.slice(prefix.length));
       return require(name);
-    }, module, module.exports);
-    return module.exports;
+    }, loaded, loaded.exports);
+    return loaded.exports;
   }
   return load;
 }

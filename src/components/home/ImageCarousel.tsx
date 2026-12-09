@@ -44,6 +44,7 @@ const ImageCarousel: FC<ImageCarouselProps> = ({ options, editorial = false }) =
     const [manuallyPaused, setManuallyPaused] = useState(false);
     const [hovered, setHovered] = useState(false);
     const [imageStates, setImageStates] = useState<Record<string, "loaded" | "error">>({});
+    const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
     // Server and hydration start without motion; the client preference then opts in.
     const reducedMotion = useSyncExternalStore(subscribeMotion, reducedMotionSnapshot, () => true);
     const hidden = useSyncExternalStore(subscribeVisibility, () => document.hidden, () => false);
@@ -68,6 +69,8 @@ const ImageCarousel: FC<ImageCarouselProps> = ({ options, editorial = false }) =
 
     if (!count) return null;
 
+    const activeImage = images[activeIndex];
+    const activeSource = imageSource(activeImage.image || activeImage.imageUrl || "");
     const select = (index: number) => {
         setCurrentIndex((index + count) % count);
         // Manual navigation never restarts itself after a stale timeout or hover.
@@ -109,8 +112,7 @@ const ImageCarousel: FC<ImageCarouselProps> = ({ options, editorial = false }) =
             <div
                 className="group relative w-full overflow-hidden rounded-xl md:rounded-2xl aspect-[1.97/1]"
                 style={{
-                    position: 'relative',
-                    width: '100%',
+                    aspectRatio: imageRatios[activeSource],
                     touchAction: 'pan-y'
                 }}
                 onPointerEnter={event => { if (event.pointerType !== "touch") setHovered(true); }}
@@ -150,10 +152,16 @@ const ImageCarousel: FC<ImageCarouselProps> = ({ options, editorial = false }) =
                                         src={imageUrl}
                                         alt={altText}
                                         fill
-                                        className="object-cover !z-0"
+                                        className="object-contain"
                                         priority={index === 0}
                                         sizes="100vw"
-                                        onLoad={() => setImageStates(previous => ({ ...previous, [imageUrl]: "loaded" }))}
+                                        onLoad={({ currentTarget }) => {
+                                            const { naturalWidth, naturalHeight } = currentTarget;
+                                            if (naturalWidth > 0 && naturalHeight > 0) {
+                                                setImageRatios(previous => ({ ...previous, [imageUrl]: naturalWidth / naturalHeight }));
+                                            }
+                                            setImageStates(previous => ({ ...previous, [imageUrl]: "loaded" }));
+                                        }}
                                         onError={() => setImageStates(previous => ({ ...previous, [imageUrl]: "error" }))}
                                     />
                                 </>

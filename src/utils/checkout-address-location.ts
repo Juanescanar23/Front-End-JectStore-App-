@@ -1,9 +1,30 @@
-export type CheckoutCountry = { code: string; name: string };
+import { storefrontMarket } from "./storefront-market";
+
+export type CheckoutCountry = { code: string; name: string; postcodeRequired?: boolean };
 export type CheckoutRegion = { code: string; name: string };
 export type CheckoutLocations = {
   countries: CheckoutCountry[];
   states: Record<string, CheckoutRegion[]>;
+  storeCountry?: string;
 };
+
+export const CHECKOUT_ADDRESS_MAX_LENGTH = 120;
+
+export function isValidCheckoutAddress(value: string): boolean {
+  const address = value.trim();
+  return address.length > 0 && Array.from(address).length <= CHECKOUT_ADDRESS_MAX_LENGTH
+    && !/[^\p{L}\p{M}\p{N}\p{Zs}#.,/°º'()+&:;\-]/u.test(address);
+}
+
+export function checkoutPostcodeRequired(country: string, locations: CheckoutLocations): boolean {
+  const code = checkoutCountryCode(country);
+  return storefrontMarket(code)?.postcodeRequired
+    ?? locations.countries.find((entry) => entry.code === code)?.postcodeRequired
+    ?? true;
+}
+
+export const CHECKOUT_POSTCODE = /^[a-zA-Z0-9](?:[a-zA-Z0-9 -]*[a-zA-Z0-9])?$(?![\s\S])/;
+export const CHECKOUT_PHONE = /^\+?[0-9]{7,15}$(?![\s\S])/;
 
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -53,14 +74,16 @@ export function isCheckoutAddressSaveSuccessful(value: unknown): boolean {
 /** Only the canonical public REST shapes; no tenant/currency-based guesses or first-country fallback. */
 export function parseCheckoutLocations(countryPayload: unknown, statePayload: unknown): CheckoutLocations {
   const countryRows = record(countryPayload).data;
+  const names = new Intl.DisplayNames(["es"], { type: "region", fallback: "none" });
   const countries: CheckoutCountry[] = [];
   const known = new Set<string>();
   for (const value of Array.isArray(countryRows) ? countryRows : []) {
     const row = record(value);
     const code = checkoutCountryCode(row.code);
-    const name = typeof row.name === "string" ? row.name.trim() : "";
+    const sourceName = typeof row.name === "string" ? row.name.trim() : "";
+    const name = (code && names.of(code)) || sourceName;
     if (code && name && name.length <= 200 && !known.has(code)) {
-      countries.push({ code, name });
+      countries.push({ code, name, ...(typeof row.postcode_required === "boolean" ? { postcodeRequired: row.postcode_required } : {}) });
       known.add(code);
     }
   }
@@ -81,7 +104,8 @@ export function parseCheckoutLocations(countryPayload: unknown, statePayload: un
       }
     }
   }
-  return { countries, states };
+  const storeCountry = checkoutCountryCode(record(countryPayload).store_country);
+  return { countries, states, ...(known.has(storeCountry) ? { storeCountry } : {}) };
 }
 
 const comparableRegion = (value: string): string =>
@@ -103,7 +127,68 @@ export function checkoutLocationError(countryValue: unknown, stateValue: unknown
   const state = checkoutRegionCode(country, stateValue, locations);
   // Countries without canonical subdivisions use the existing free-text/backend validation contract.
   if (regions.length > 0 && !regions.some((region) => region.code === state)) return "state";
+  // The server requires a region for every supported market; say so before the request instead of failing there.
+  if (regions.length === 0 && checkoutRegionRequired(country) && !state) return "state";
   return null;
+}
+
+const REGION_FALLBACK = { label: "Estado / región", article: "el" } as const;
+
+export function checkoutRegionRequired(country: unknown): boolean {
+  return Boolean(storefrontMarket(checkoutCountryCode(country)));
+}
+
+/** «Departamento», «Estado» or «Provincia», as buyers of that country call it. */
+export function checkoutRegionLabel(country: unknown): string {
+  return (storefrontMarket(checkoutCountryCode(country))?.region ?? REGION_FALLBACK).label;
+}
+
+export function checkoutRegionMessage(country: unknown, hasList: boolean): string {
+  const region = storefrontMarket(checkoutCountryCode(country))?.region ?? REGION_FALLBACK;
+  return `${hasList ? "Selecciona" : "Escribe"} ${region.article} ${region.label.toLowerCase()}`;
+}
+
+export const CHECKOUT_NAME_MAX_LENGTH = 100;
+const PERSON_NAME = /^[\p{L}\p{M}](?:[\p{L}\p{M}\p{Zs}'’.-]*[\p{L}\p{M}.])?$/u;
+const COMPANY_NAME = /^[\p{L}\p{M}\p{N}](?:[\p{L}\p{M}\p{N}\p{Zs}'’.,&#()/-]*[\p{L}\p{M}\p{N}.)])?$/u;
+const cleanName = (value: unknown): string =>
+  typeof value === "string" ? value.normalize("NFC").replace(/^\p{Zs}+|\p{Zs}+$/gu, "") : "";
+
+/** José, Núñez, O'Neil, Émilie, María-José: any script, accents, ñ, spaces, apostrophes and hyphens. */
+export function isValidCheckoutPersonName(value: unknown): boolean {
+  const name = cleanName(value);
+  return name.length > 0 && Array.from(name).length <= CHECKOUT_NAME_MAX_LENGTH && PERSON_NAME.test(name);
+}
+
+/** Optional; «Panadería Doña Ana S.A.S.», «A & B», «Tienda #1». */
+export function isValidCheckoutCompany(value: unknown): boolean {
+  const name = cleanName(value);
+  return name.length === 0 || (Array.from(name).length <= CHECKOUT_NAME_MAX_LENGTH && COMPANY_NAME.test(name));
+}
+
+export const normalizeCheckoutName = cleanName;
+
+/** Buyers type «+57 300 123 4567» or «(305) 555-0123»; the order keeps only + and digits. */
+export const normalizeCheckoutPhone = (value: unknown): string =>
+  typeof value === "string" ? value.replace(/[\p{Zs}\t().-]/gu, "") : "";
+
+export function checkoutPhoneError(value: unknown, country: unknown): string | null {
+  const phone = normalizeCheckoutPhone(value);
+  if (!/^\+?\d+$/.test(phone)) return "Escribe solo números; puedes usar espacios, guiones o paréntesis";
+  const market = storefrontMarket(checkoutCountryCode(country));
+  if (!market) return /^\+?\d{7,15}$/.test(phone) ? null : "Ingresa un número de teléfono válido";
+  const callingDigits = market.callingCode.slice(1);
+  let national = phone.replace(/^\+/, "");
+  if (phone.startsWith("+")) {
+    // A number from another country is valid as long as it is a plausible international number.
+    if (!national.startsWith(callingDigits)) return /^\+\d{7,15}$/.test(phone) ? null : "Ingresa un número de teléfono válido";
+    national = national.slice(callingDigits.length);
+  } else if (national.startsWith(callingDigits) && market.phoneDigits.includes(national.length - callingDigits.length)) {
+    national = national.slice(callingDigits.length);
+  }
+  if (market.phoneDigits.includes(national.length)) return null;
+  const digits = market.phoneDigits.join(" u ");
+  return `El número debe tener ${digits} dígitos, sin contar ${market.callingCode}`;
 }
 
 export function checkoutLocationAfterCountryChange(previousCountry: string, nextCountry: string, previousState: string) {

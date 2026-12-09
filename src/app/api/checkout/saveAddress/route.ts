@@ -1,4 +1,5 @@
 import { GET_CHECKOUT_ADDRESSES } from "@/graphql";
+import { storefrontErrorMessage } from "@/utils/storefront-error-message";
 import { storefrontUnavailableResponse } from "@/utils/server/storefront-unavailable";
 import { GetCheckoutAddressesOperation } from "@/types/checkout/type";
 import { bagistoFetch } from "@/utils/bagisto";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     return Response.json(
       {
         message: "Error querying the GraphQL API",
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: storefrontErrorMessage(error),
       },
       { status: 500 }
     );

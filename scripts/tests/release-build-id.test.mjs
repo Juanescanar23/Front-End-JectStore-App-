@@ -9,16 +9,16 @@ import ts from "typescript";
 const root = path.resolve(import.meta.dirname, "../..");
 const headers = [{ source: "/_next/static/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }];
 function config(uuid = randomUUID) {
-  const module = { exports: {} };
+  const loaded = { exports: {} };
   const output = ts.transpileModule(readFileSync(path.join(root, "next.config.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  vm.runInNewContext(output, { module, exports: module.exports, require(name) {
+  vm.runInNewContext(output, { module: loaded, exports: loaded.exports, require(name) {
     if (name === "@/utils/constants") return { configHeader: headers };
     if (name === "node:crypto") return { randomUUID: uuid };
     assert.fail(`Unexpected config dependency: ${name}`);
   } }, { timeout: 1000 });
-  return module.exports.default;
+  return loaded.exports.default;
 }
 
 test("each real build receives a distinct path-safe ID without replacing the existing CORS deployment identity", async () => {
