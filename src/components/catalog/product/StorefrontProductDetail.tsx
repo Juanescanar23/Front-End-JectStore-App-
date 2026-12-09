@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
@@ -110,8 +111,8 @@ async function getSingleProduct(urlKey: string, preview: boolean) {
     );
 
     return dataById?.products?.data?.[0] || null;
-  } catch {
-    console.error("Error fetching public product.");
+  } catch (error) {
+    logStorefrontReadFailure(preview ? "GetProductByUrlKey" : "GetPublicProductDetail", error);
     return null;
   }
 }

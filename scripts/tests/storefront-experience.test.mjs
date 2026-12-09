@@ -20,6 +20,7 @@ function loadSource(relative, mocks = {}) {
   const loaded = { exports: {} };
   const localRequire = (name) => {
     if (Object.hasOwn(mocks, name)) return mocks[name];
+    if (name === "server-only") return {};
     if (name.startsWith(".")) return loadSource(resolve(dirname(file), name), mocks);
     if (name.startsWith("@/")) return loadSource(`src/${name.slice(2)}`, mocks);
     return require(name);

@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import { FC } from "react";
 import Link from "@/components/common/StorefrontLink";
 import { graphqlRequest } from "../../lib/graphql-fetch";
@@ -42,7 +43,7 @@ const CategoryCarousel: FC<CategoryCarouselProps> = async ({
       });
     }
   } catch (error) {
-    console.error("Error fetching categories:", error);
+    logStorefrontReadFailure("HomeCategories", error);
     return null;
   }
 

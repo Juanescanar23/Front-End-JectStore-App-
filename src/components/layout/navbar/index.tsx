@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import Link from "@/components/common/StorefrontLink";
 import { Suspense } from "react";
 import MobileMenu from "./MobileMenu";
@@ -50,7 +51,7 @@ export default async function Navbar({
       .filter((item: any) => item.name && item.slug);
     }
   } catch (error) {
-    console.error("Unable to resolve navbar categories:", error);
+    logStorefrontReadFailure("HomeCategories", error);
   }
 
   const branding = await brandingRequest;

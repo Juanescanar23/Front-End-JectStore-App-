@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import "server-only";
 
 import { headers } from "next/headers";
@@ -40,7 +41,7 @@ export async function getStorefrontLocaleCode(): Promise<string | undefined> {
       return channelLocale;
     }
   } catch (error) {
-    console.error("Unable to resolve storefront locale from channel:", error);
+    logStorefrontReadFailure("DefaultChannel", error);
   }
 
   const acceptLanguageLocale = extractLocaleFromAcceptLanguage(

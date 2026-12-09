@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import { cache, ComponentProps, FC } from "react";
 import { graphqlRequest } from "../../lib/graphql-fetch";
 import { GET_PRODUCTS } from "@/graphql/catelog/queries/Product";
@@ -121,8 +122,8 @@ const ProductCarousel: FC<ProductCarouselProps> = async ({ options, excludeFrom 
           currencyCode ||= await getStorefrontCurrencyCode();
           if (!/^[A-Z]{3}$/.test(currencyCode)) throw new Error("The channel currency is unavailable.");
         }
-    } catch {
-        console.error("Error fetching public carousel.");
+    } catch (error) {
+        logStorefrontReadFailure("GetProducts", error);
         return null;
     }
 

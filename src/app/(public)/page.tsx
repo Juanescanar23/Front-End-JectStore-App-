@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import { getStorefrontTheme } from "@/utils/server/storefront-theme";
 import RenderThemeCustomization from "@components/home/RenderThemeCustomization";
 import { ThemeCustomizationResponse } from "@/types/theme/theme-customization";
@@ -18,7 +19,7 @@ export default async function Home() {
   try {
     themeCustomizations = await getStorefrontTheme();
   } catch (error) {
-    console.error("Unable to resolve home theme customization:", error);
+    logStorefrontReadFailure("ThemeCustomization", error);
   }
 
   if (!Array.isArray(themeCustomizations) || themeCustomizations.length === 0) {

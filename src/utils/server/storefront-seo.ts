@@ -1,3 +1,4 @@
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import "server-only";
 
 import { cache } from "react";
@@ -58,7 +59,7 @@ export const getStorefrontSeoPayload = cache(async (): Promise<StorefrontSeoPayl
       siteName,
     };
   } catch (error) {
-    console.error("Unable to resolve storefront SEO payload:", error);
+    logStorefrontReadFailure("DefaultChannel", error);
     return null;
   }
 });

@@ -98,6 +98,7 @@ function fixture(file, baseline, { graphql, request, cookies = {}, initialSearch
   };
   const constants = { SORT: "sort", NOT_IMAGE: "fixture-image", ORDER_ID: "order", GUEST_CART_TOKEN: "token", GUEST_CART_ID: "cart", IS_GUEST: "guest" };
   const dependencies = {
+    "@/utils/server/storefront-read-log": { logStorefrontReadFailure() {} },
     react,
     "react/jsx-runtime": { jsx: element, jsxs: element, Fragment: "fragment" },
     "next/navigation": { useRouter: () => ({ replace: (url) => navigation.push(url), push: (url) => navigation.push(url) }), useSearchParams: () => search, usePathname: () => "/search" },

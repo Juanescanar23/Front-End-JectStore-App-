@@ -219,3 +219,28 @@ for (let failureAt = 1; failureAt <= 8; failureAt++) {
     assert.equal(calls, failureAt); assert.equal(writes, 0);
   });
 }
+
+test("catalogue failure logs carry only operation, a bounded type and a safe code", t => {
+  const { logStorefrontReadFailure } = loader()("src/utils/server/storefront-read-log.ts");
+  const log = t.mock.method(console, "error", () => {});
+  const privateData = "synthetic-value-that-must-not-be-logged";
+  logStorefrontReadFailure("GetPublicProductDetail", {
+    name: "ApolloError",
+    message: privateData,
+    networkError: { name: "ServerParseError", statusCode: 403, bodyText: privateData },
+  });
+  logStorefrontReadFailure("DefaultChannel", {
+    name: "ApolloError",
+    graphQLErrors: [
+      { message: privateData, extensions: { code: "STORE_PLAN_API_UNAVAILABLE", data: privateData } },
+    ],
+  });
+  logStorefrontReadFailure("GetProducts", {
+    name: privateData, code: privateData, status: Number.NaN, cause: privateData,
+  });
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [
+    ["Storefront read failed.", { operation: "GetPublicProductDetail", type: "ServerParseError", code: "HTTP_403" }],
+    ["Storefront read failed.", { operation: "DefaultChannel", type: "ApolloError", code: "STORE_PLAN_API_UNAVAILABLE" }],
+    ["Storefront read failed.", { operation: "GetProducts", type: "UnknownError", code: "READ_FAILED" }],
+  ]);
+});

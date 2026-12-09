@@ -44,6 +44,7 @@ async function renderNavbar({ baseline = false, data = categories, allowsCheckou
   const element = (type, props) => ({ type, props: props || {} });
   const calls = [];
   const dependencies = {
+    "@/utils/server/storefront-read-log": { logStorefrontReadFailure() {} },
     "next/link": { default: "Link", __esModule: true },
     "@/components/common/StorefrontLink": { default: "Link", __esModule: true },
     react: { Suspense: "Suspense" },
