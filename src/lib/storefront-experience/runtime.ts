@@ -22,6 +22,8 @@ export type PublishedPreviewScope = keyof typeof PUBLISHED_PREVIEW_PATHS;
 type PreviewProduct = { id: number; slug: string } | { id: number; draft: ProductNode };
 const PIN_CONTEXT = "jectstore.experience.pin.v1\n";
 const MAX_RESPONSE_BYTES = 262_144;
+const PUBLISHED_EXPERIENCE_TIMEOUT_MS = 12_000;
+const DRAFT_EXPERIENCE_TIMEOUT_MS = 5_000;
 const BASE_ENGINES = { "next-current": "next", "visual-debut": "visual" } as const;
 
 export type ExperienceBase = keyof typeof BASE_ENGINES;
@@ -536,7 +538,7 @@ export async function fetchStorefrontExperience({
   try {
     const response = await fetcher(url, {
       method: "GET", headers: requestHeaders, cache: "no-store", redirect: "error",
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(preview ? DRAFT_EXPERIENCE_TIMEOUT_MS : PUBLISHED_EXPERIENCE_TIMEOUT_MS),
     });
     if (!response.ok) {
       const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();

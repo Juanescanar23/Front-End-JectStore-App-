@@ -721,6 +721,20 @@ test("[HTTP] actual fixed-origin HTTP transport preserves tenant Host and refuse
   destination = "empty"; await assert.rejects(() => runtime.fetchStorefrontExperience({ host: HOST }), /backend-204/);
 });
 
+test("[HTTP] a slow published experience still resolves through the same tenant host", async (t) => {
+  const origin = await startHttpFixture(t, async (req, res) => {
+    assert.equal(req.method, "GET");
+    assert.equal(req.url, "/api/storefront/experience");
+    assert.equal(req.headers.host, HOST);
+    await new Promise(resolve => setTimeout(resolve, 5_150));
+    if (!res.destroyed) res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience()));
+  });
+  env(t, { STOREFRONT_BACKEND_ORIGIN: origin });
+  const resolved = await runtime.fetchStorefrontExperience({ host: HOST });
+  assert.equal(resolved.base_key, "next-current");
+  assert.equal(resolved.currency, "MXN");
+});
+
 test("reserved API, admin, auth callbacks and assets never route as storefront HTML", () => {
   for (const path of ["/api/auth/callback/credentials", "/api/cart/addToCart", "/%61pi/cart/addToCart", "/graphql", "/admin/login", "/_next/static/x.js", "/themes/visual/app.css", "/storage/x.jpg", "/brand/logo.svg", "/portal", "/checkout/recover/1", "/__jectstore-native/admin"]) {
     assert.equal(runtime.isExperiencePage(path), false, path);
