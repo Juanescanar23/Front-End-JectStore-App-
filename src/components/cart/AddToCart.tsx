@@ -2,12 +2,17 @@
 
 import { MinusIcon, PlusIcon } from "@heroicons/react/24/outline";
 import clsx from "clsx";
+import { useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { useAddProduct } from "@utils/hooks/useAddToCart";
 import LoadingDots from "@components/common/icons/LoadingDots";
 import { getVariantInfo } from "@utils/hooks/useVariantInfo";
 import { safeParse } from "@utils/helper";
+
+const subscribeToHydration = () => () => {};
+const browserHasHandlers = () => true;
+const serverHasHandlers = () => false;
 
 function SubmitButton({
   selectedVariantId,
@@ -23,6 +28,8 @@ function SubmitButton({
   const buttonClasses =
     "sf-branded-action relative flex h-fit w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-4 text-sm font-semibold tracking-wide text-white transition hover:bg-neutral-800 lg:w-auto lg:min-w-[11.75rem]";
   const disabledClasses = "cursor-wait opacity-60";
+  const hydrated = useSyncExternalStore(subscribeToHydration, browserHasHandlers, serverHasHandlers);
+  const unavailable = !hydrated || pending;
 
   if (!isSaleable) {
     return (
@@ -54,16 +61,14 @@ function SubmitButton({
 
   return (
     <button
-      aria-disabled={pending}
+      aria-disabled={unavailable}
+      disabled={unavailable}
       aria-label="Agregar al carrito"
       type="submit"
       className={clsx(buttonClasses, {
         "hover:opacity-90": true,
-        [disabledClasses]: pending,
+        [disabledClasses]: unavailable,
       })}
-      onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
-        if (pending) e.preventDefault();
-      }}
     >
       <div className="absolute left-0 ml-4">
         {pending ? <LoadingDots className="sf-branded-loading mb-3 bg-white" /> : ""}

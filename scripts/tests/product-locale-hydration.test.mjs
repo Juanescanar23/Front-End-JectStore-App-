@@ -197,3 +197,37 @@ test("the product WhatsApp link has the tenant's absolute URL in SSR and hydrati
     assert.equal(element.props.allowsCheckout, false);
   }
 });
+
+
+test("the product submit control waits for its handlers and for an in-flight add", () => {
+  const props = { productSwatchReview: { type: "simple" }, productId: "3", index: {}, userInteracted: false };
+  const render = (hydrated, pending = false) => {
+    const { AddToCart } = load("src/components/cart/AddToCart.tsx", {
+      react: { ...React, useSyncExternalStore: (_subscribe, client, server) => hydrated ? client() : server() },
+      "react/jsx-runtime": jsx,
+      "@heroicons/react/24/outline": { MinusIcon: empty, PlusIcon: empty },
+      clsx: interop(() => ""),
+      "next/navigation": { useSearchParams: () => new URLSearchParams() },
+      "react-hook-form": {
+        useForm: () => ({
+          control: {},
+          register: () => ({}),
+          handleSubmit: handler => handler,
+          setValue: () => {},
+        }),
+        useWatch: () => 1,
+      },
+      "@utils/hooks/useAddToCart": { useAddProduct: () => ({ isCartLoading: pending }) },
+      "@components/common/icons/LoadingDots": interop(empty),
+      "@utils/hooks/useVariantInfo": { getVariantInfo: () => ({}) },
+      "@utils/helper": { safeParse: value => value },
+    });
+    const html = renderToStaticMarkup(React.createElement(AddToCart, props));
+    return html.match(/<button[^>]+aria-label="Agregar al carrito"[^>]*>/)?.[0] ?? "";
+  };
+
+  assert.match(render(false), / disabled=""/);
+  assert.match(render(true, true), / disabled=""/);
+  assert.match(render(true), /aria-disabled="false"/);
+  assert.doesNotMatch(render(true), / disabled=""/);
+});
