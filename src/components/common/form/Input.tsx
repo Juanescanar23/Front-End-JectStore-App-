@@ -103,7 +103,7 @@ const InputText = forwardRef<HTMLInputElement, InputTextProps>(
             aria-describedby={describedBy}
           />
           {hasError && (
-            <ul id={errorId} role="alert" className={clsx("absolute -bottom-8 py-2 text-sm", errorTextClass)}>
+            <ul id={errorId} role="alert" className={clsx("absolute -bottom-8 py-2 text-sm", surface ? "text-sf-error" : errorTextClass)}>
               {isArray(errorMsg) ? (
                 (errorMsg as string[]).map((msg, index) => (
                   <li key={index} className="flex items-center gap-1">
