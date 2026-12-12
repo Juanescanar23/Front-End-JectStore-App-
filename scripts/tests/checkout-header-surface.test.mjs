@@ -67,11 +67,13 @@ test("real checkout header has no boxed background or radius in either theme, wi
   }
 });
 
-test("heading semantics, copy and type remain unchanged", () => {
+test("heading semantics and type accompany the approved cart label", () => {
   const header = headerFrom(render());
   assert.equal([...header.matchAll(/<h1\b/g)].length, 1);
   assert.match(header, /<h1 class="mt-2 text-2xl font-semibold text-sf-content sm:text-3xl">Finaliza tu compra<\/h1>/);
-  assert.match(plainText(header), /CheckoutFinaliza tu compra/);
+  assert.match(header, /<p class="text-\[11px\] font-semibold uppercase tracking-\[0\.24em\] text-sf-muted">Carrito<\/p>/);
+  assert.match(plainText(header), /CarritoFinaliza tu compra/);
+  assert.doesNotMatch(plainText(header), /\bcheckout/i);
   assert.match(plainText(header), /Completa tus datos de contacto, envío y pago\. Puedes retomar el paso actual sin perder el progreso\./);
 });
 
