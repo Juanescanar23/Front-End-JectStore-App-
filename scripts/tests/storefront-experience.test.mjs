@@ -61,8 +61,10 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   let result = { ...product, reviews: null };
   const productInfo = () => null;
   const noop = () => null;
+  const incoming = new Headers();
   const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
     "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
+    "next/headers": { headers: async () => incoming },
     "@/components/common/skeleton/ProductSkeleton": { ProductGallerySkeleton: "ProductGallerySkeleton", ProductInfoSkeleton: "ProductInfoSkeleton", RelatedProductSkeleton: noop },
     "@/utils/constants": { getProductImageUrl: () => null },
     "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
@@ -80,6 +82,7 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
         return { products: { data: [result] } };
       },
     },
+    "@/lib/storefront-experience/runtime": runtime,
     "@components/catalog/product/RelatedProductsSection": { RelatedProductsSection: noop },
     "@components/catalog/product/ProductInfo": { default: productInfo, __esModule: true },
     "@components/layout/navbar/MobileSearch": { MobileSearchBar: noop },
@@ -114,8 +117,12 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   assert.equal(shown.totalReview, 1);
   assert.deepEqual(shown.reviews, product.reviews);
   assert.equal(shown.liveReviews, undefined);
+  assert.equal(shown.panelPreview, false);
+  incoming.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  const optedIn = findProductProps(await renderProduct({ fullPath: "cafe", previewProductId: 1 }));
+  assert.equal(optedIn.panelPreview, true);
   assert.deepEqual(graphCalls, [GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS,
-    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY]);
+    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY, GraphQL.GET_PRODUCT_BY_URL_KEY]);
 });
 
 test("public cache reads stay tenant-local and private cookies bypass them", async () => {

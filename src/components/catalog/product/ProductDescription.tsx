@@ -79,7 +79,7 @@ export function ProductDescription({
     safeCurrencyCode(pricedProduct),
   );
   const showFromPrice = product.type === "configurable" && !purchaseState.selectedVariant;
-  const showStock = !draftPreview || typeof product.isSaleable === "boolean";
+  const showStock = !draftPreview || (panelPreview && typeof product.isSaleable === "boolean");
   const stockStates = panelPreview ? [true, false] : [purchaseState.isSaleable];
 
   const additionalData = productSwatchReview?.attributeValues || [];
