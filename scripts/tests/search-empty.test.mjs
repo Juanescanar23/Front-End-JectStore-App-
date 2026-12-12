@@ -24,7 +24,7 @@ async function renderSearch(params, products) {
     "@components/layout/navbar/MobileSearch": { MobileSearchBar: empty },
     "@/components/common/StorefrontVisit": empty,
     "@/utils/server/storefront-read-log": { logStorefrontReadFailure: empty },
-    "@/utils/type-guards": { isArray: Array.isArray },
+    "@/utils/type-guards": { isArray: (value) => Array.isArray(value) && value.length > 0 },
     "@/components/theme/search/not-found": empty,
     "@/utils/constants": { SortByFields: [] },
     "@/utils/storefront-filters": {
