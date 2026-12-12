@@ -1,4 +1,5 @@
 import { isAnonymousStorefrontRead, publicStorefrontRead } from "./storefront-experience/request-context";
+import { readSample, ROUTE_HEADER, SAMPLE_HEADER, timeBackend, timeRead } from "./storefront-experience/request-timing";
 import { unstable_cache } from "next/cache";
 import { print, type DocumentNode } from "graphql";
 import {
@@ -97,7 +98,7 @@ const resolveServerGraphqlTarget = (headerStore: Pick<Headers, "get"> | null, ve
   };
 };
 
-function getClient(headerStore: Pick<Headers, "get"> | null, verifiedLocale?: string, verifiedHost?: string) {
+function getClient(headerStore: Pick<Headers, "get"> | null, verifiedLocale?: string, verifiedHost?: string, transport?: typeof fetch) {
   const ssrMode = typeof window === "undefined";
   if (!ssrMode) {
     return makeClient();
@@ -112,7 +113,7 @@ function getClient(headerStore: Pick<Headers, "get"> | null, verifiedLocale?: st
 
   return makeClient({
     uri,
-    serverFetch: clientContextFetch(uri, headerStore),
+    serverFetch: clientContextFetch(uri, headerStore, transport),
     extraHeaders: Object.keys(tenantHeaders).length
       ? tenantHeaders
       : undefined,
@@ -195,18 +196,26 @@ export async function graphqlRequest<
     ? await (await import("./storefront-experience/server")).getVerifiedExperienceContext()
     : null;
   const verifiedHost = experience ? requestHeaders?.get("host") || undefined : undefined;
+  const sample = readSample(verifiedHost, requestHeaders?.get(SAMPLE_HEADER), requestHeaders?.get(ROUTE_HEADER));
+  let backendCall = false;
+  const transport: typeof fetch | undefined = sample ? (input, init) => {
+    backendCall = true;
+    const headers = new Headers(init?.headers);
+    return timeBackend(sample, "graphql_http", headers, () => fetch(input, { ...init, headers }));
+  } : undefined;
   const publicRead = Boolean(options?.publicCatalog && experience && requestHeaders && isAnonymousStorefrontRead(requestHeaders));
   const bypassCache = !requestHeaders || options?.noCache || (options?.publicCatalog && !publicRead) || (STOREFRONT_REALTIME_MODE && !publicRead)
     || Boolean(requestHeaders.get("x-jectstore-next-preview-query") || requestHeaders.get("x-jectstore-next-published-preview-query"));
 
   if (bypassCache) {
-    const client = getClient(requestHeaders, experience?.locale, verifiedHost);
-    const result: ApolloQueryResult<TData> = await client.query({
+    const client = getClient(requestHeaders, experience?.locale, verifiedHost, transport);
+    const queryWithoutCache = () => client.query<TData, TVariables>({
       query,
       variables,
       context: options?.context,
       fetchPolicy: options?.fetchPolicy ?? "network-only",
     });
+    const result = await (sample ? timeRead(sample, "graphql", queryWithoutCache, () => backendCall) : queryWithoutCache());
     return result.data;
   }
 
@@ -248,7 +257,7 @@ export async function graphqlRequest<
     } : {}),
   })}`;
 
-  const client = getClient(requestHeaders, experience?.locale, verifiedHost);
+  const client = getClient(requestHeaders, experience?.locale, verifiedHost, transport);
   const cachedQuery = unstable_cache(
     async (): Promise<TData> => {
       const result: ApolloQueryResult<TData> = await client.query({
@@ -265,7 +274,8 @@ export async function graphqlRequest<
     }
   );
 
-  return publicRead ? publicStorefrontRead(cacheHost, cacheKey, 0, cachedQuery) : cachedQuery();
+  const execute = () => publicRead ? publicStorefrontRead(cacheHost, cacheKey, 0, cachedQuery) : cachedQuery();
+  return sample ? timeRead(sample, "graphql", execute, () => backendCall) : execute();
 }
 
 

@@ -7,6 +7,7 @@ import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
 import { decodeTenantSession } from "@/utils/tenant-session";
 import { EXPERIENCE_CONTEXT_HEADER, isAnonymousStorefrontRead, publicStorefrontRead, retainExperience } from "@/lib/storefront-experience/request-context";
 import { closedStorefrontResponse } from "@/lib/storefront-experience/closed";
+import { markRendererStart, readNavigationSample, ROUTE_HEADER, SAMPLE_HEADER, timeRead } from "@/lib/storefront-experience/request-timing";
 import {
   canonicalExperienceHost, decodeExperiencePin, encodeExperiencePin, experienceRequestAuthority,
   EXPERIENCE_COOKIE, EXPERIENCE_REQUEST_HEADER, experiencesEnabledForHost,
@@ -42,6 +43,7 @@ function fromPanel(request: NextRequest): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const sample = readNavigationSample(request.method, pathname, (name) => request.headers.get(name));
   try {
     const authority = experienceRequestAuthority(request.headers.get("host"));
     const host = canonicalExperienceHost(authority);
@@ -127,13 +129,18 @@ export async function proxy(request: NextRequest) {
       }
       const selection = previous ? encodeExperiencePin(previous, signingKey) : undefined;
       const legalAlias = ["GET", "HEAD"].includes(request.method) ? legalPageAlias(pathname) : undefined;
-      const lookup = () => fetchStorefrontExperience({ host, incoming: forwarded, pin: selection, legacyGuestToken, legalAlias });
+      let backendCall = false;
+      const lookup = () => {
+        backendCall = true;
+        return fetchStorefrontExperience({ host, incoming: forwarded, pin: selection, legacyGuestToken, legalAlias, sample });
+      };
       const publicPage = request.method === "GET" && !request.nextUrl.search && !legalAlias
         && (pathname === "/" || /^\/product\/[a-zA-Z0-9-]+$/.test(pathname))
         && !selection && !legacyGuestToken && isAnonymousStorefrontRead(forwarded);
-      const experience = publicPage
-        ? await publicStorefrontRead(host, `published:${forwarded.get("accept-language")?.slice(0, 256) ?? ""}`, 5_000, lookup)
-        : await lookup();
+      const select = () => publicPage
+        ? publicStorefrontRead(host, `published:${forwarded.get("accept-language")?.slice(0, 256) ?? ""}`, 5_000, lookup)
+        : lookup();
+      const experience = await (sample ? timeRead(sample, "experience", select, () => backendCall) : select());
       const destination = legalPageDestination(legalAlias, experience.legal_redirect);
       if (destination) {
         const result = NextResponse.redirect(new URL(`${destination}${request.nextUrl.search}`, request.url), 301);
@@ -165,6 +172,10 @@ export async function proxy(request: NextRequest) {
         const requestPin = encodeExperiencePin(requestPinForExperience(experience, host), signingKey);
         forwarded.set(EXPERIENCE_REQUEST_HEADER, requestPin);
         forwarded.set(EXPERIENCE_CONTEXT_HEADER, retainExperience(host, requestPin, experience));
+        if (sample) {
+          forwarded.set(SAMPLE_HEADER, sample.nonce);
+          forwarded.set(ROUTE_HEADER, sample.route);
+        }
         response = NextResponse.next({ request: { headers: forwarded } });
       }
       response.cookies.set(EXPERIENCE_COOKIE, signed, {
@@ -173,6 +184,7 @@ export async function proxy(request: NextRequest) {
       });
       response.headers.set("Cache-Control", "private, no-store");
       if (useNative) return response;
+      if (sample && !stagedCheckout) markRendererStart(sample);
     }
 
     if (["/customer/login", "/customer/register"].includes(pathname)) {
