@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { INSPECT_PASSWORD_LINK, READ_CUSTOMER_ORDER, READ_GUEST_ORDER, SET_STOREFRONT_PASSWORD } from "@/graphql/customer/storefront-links";
 import { bagistoFetchNoSession } from "@/utils/bagisto";
 import type { PasswordProof } from "@/utils/customer-links";
+import { StorefrontOperationRejected } from "@/utils/server/storefront-http-error";
 
 export type PasswordLink = { purpose: "RESET" | "ACTIVATION"; email: string };
 export type PasswordFields = { password: string; passwordConfirmation: string };
@@ -45,8 +46,17 @@ export function passwordLinkBinding({ token, email }: PasswordProof) {
   return createHash("sha256").update(token).update("\0").update(email).digest("base64url");
 }
 
+async function readLinkData<T>(request: Promise<{ body: { data: T } }>) {
+  try {
+    return (await request).body.data;
+  } catch (error) {
+    if (error instanceof StorefrontOperationRejected) return null;
+    throw error;
+  }
+}
+
 export async function inspectPasswordLink(proof: PasswordProof, requestContext?: Headers) {
-  const { body } = await bagistoFetchNoSession<{
+  const data = await readLinkData(bagistoFetchNoSession<{
     variables: PasswordProof;
     data: { inspectStorefrontPasswordLink: PasswordLink | null };
   }>({
@@ -54,9 +64,10 @@ export async function inspectPasswordLink(proof: PasswordProof, requestContext?:
     operationName: "InspectStorefrontPasswordLink",
     variables: proof,
     requestContext,
+    recognizeOperationRejection: true,
     cache: "no-store",
-  });
-  return body.data.inspectStorefrontPasswordLink;
+  }));
+  return data?.inspectStorefrontPasswordLink ?? null;
 }
 
 export async function setStorefrontPassword(proof: PasswordProof, fields: PasswordFields) {
@@ -73,7 +84,7 @@ export async function setStorefrontPassword(proof: PasswordProof, fields: Passwo
 }
 
 export async function readCustomerOrder(id: number, accessToken: string, requestContext?: Headers) {
-  const { body } = await bagistoFetchNoSession<{
+  const data = await readLinkData(bagistoFetchNoSession<{
     variables: { id: number };
     data: { readStorefrontCustomerOrder: StorefrontOrder | null };
   }>({
@@ -82,13 +93,14 @@ export async function readCustomerOrder(id: number, accessToken: string, request
     variables: { id },
     headers: { Authorization: `Bearer ${accessToken}` },
     requestContext,
+    recognizeOperationRejection: true,
     cache: "no-store",
-  });
-  return body.data.readStorefrontCustomerOrder;
+  }));
+  return data?.readStorefrontCustomerOrder ?? null;
 }
 
 export async function readGuestOrder(id: number, token: string, requestContext?: Headers) {
-  const { body } = await bagistoFetchNoSession<{
+  const data = await readLinkData(bagistoFetchNoSession<{
     variables: { id: number; token: string };
     data: { readStorefrontGuestOrder: StorefrontOrder | null };
   }>({
@@ -96,7 +108,8 @@ export async function readGuestOrder(id: number, token: string, requestContext?:
     operationName: "ReadStorefrontGuestOrder",
     variables: { id, token },
     requestContext,
+    recognizeOperationRejection: true,
     cache: "no-store",
-  });
-  return body.data.readStorefrontGuestOrder;
+  }));
+  return data?.readStorefrontGuestOrder ?? null;
 }

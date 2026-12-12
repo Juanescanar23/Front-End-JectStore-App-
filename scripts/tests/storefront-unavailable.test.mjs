@@ -244,3 +244,34 @@ test("catalogue failure logs carry only operation, a bounded type and a safe cod
     ["Storefront read failed.", { operation: "GetProducts", type: "UnknownError", code: "READ_FAILED" }],
   ]);
 });
+
+for (const [label, upstream] of [
+  ["HTTP 403", () => new Response("<html>Rejected</html>", { status: 403 })],
+  ["GraphQL errors", () => Response.json({ errors: [{ message: "Operation unavailable" }] })],
+]) {
+  test(`customer link reads fall back to the reference states on ${label}`, async t => {
+    const h = harness(t, null, upstream);
+    const { inspectPasswordLink, readCustomerOrder, readGuestOrder, setStorefrontPassword } =
+      h.load("src/utils/server/customer-links.ts");
+    const proof = { token: "qa-password-reference", email: "qa@example.test" };
+
+    assert.equal(await inspectPasswordLink(proof), null);
+    assert.equal(await readGuestOrder(1043, "qa-order-reference"), null);
+    assert.equal(await readCustomerOrder(1043, "qa-session-reference"), null);
+    await assert.rejects(setStorefrontPassword(proof, { password: "QaFixture123", passwordConfirmation: "QaFixture123" }));
+    assert.equal(h.networkCalls(), 4);
+  });
+}
+
+test("customer link reads preserve the upstream rate limit and outages", async t => {
+  let status = 429;
+  const h = harness(t, null, () => new Response(null, { status, headers: { "Retry-After": "19" } }));
+  const { inspectPasswordLink, readGuestOrder } = h.load("src/utils/server/customer-links.ts");
+  const { StorefrontRateLimited } = h.load("src/utils/server/storefront-http-error.ts");
+  const { StorefrontConnectionUnavailable } = h.load("src/utils/server/client-context.ts");
+
+  await assert.rejects(inspectPasswordLink({ token: "qa-reference", email: "qa@example.test" }), error =>
+    error instanceof StorefrontRateLimited && error.retryAfter === 19);
+  status = 502;
+  await assert.rejects(readGuestOrder(1043, "qa-order-reference"), StorefrontConnectionUnavailable);
+});
