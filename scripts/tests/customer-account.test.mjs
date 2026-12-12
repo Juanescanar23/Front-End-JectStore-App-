@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const require = createRequire(import.meta.url);
@@ -52,5 +55,50 @@ test("sign-up neither subscribes the buyer to marketing nor sets account flags",
   const actions = readFileSync(path.join(root, "src/utils/actions.ts"), "utf8");
   for (const english of ["An error occurred", "Something went wrong", "Recovery email sent", "Subscription successful", "Unexpected error occurred"]) {
     assert.equal(actions.includes(english), false, english);
+  }
+});
+
+test("the account popover and drawer show one email and a distinct name only when present", () => {
+  const source = readFileSync(path.join(root, "src/components/customer/credentials/CredentialModal.tsx"), "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
+  const pass = ({ children }) => typeof children === "function" ? children(() => {}) : children;
+  const icon = () => null;
+  const noOp = () => {};
+  const email = "qa@example.test";
+  const cases = [
+    [{ name: email, email }, [email]],
+    [{ name: " QA Compradora ", email }, ["QA Compradora", email]],
+    [{ email }, [email]],
+    [{ name: "QA Compradora" }, ["QA Compradora"]],
+    [{ name: " ", email: " " }, []],
+  ];
+  for (const desktop of [false, true]) for (const [user, expected] of cases) {
+    const mocks = {
+      "@heroui/popover": { Popover: pass, PopoverTrigger: pass, PopoverContent: pass },
+      "@heroui/drawer": { Drawer: pass, DrawerContent: pass, DrawerBody: pass, DrawerHeader: pass, DrawerFooter: pass },
+      "@heroui/react": { useDisclosure: () => ({ isOpen: true, onOpen: noOp, onOpenChange: noOp }) },
+      "@heroui/avatar": { Avatar: icon },
+      "next/navigation": { usePathname: () => "/", useRouter: () => ({}) },
+      "next-auth/react": { signOut: noOp },
+      "react-hook-form": { useForm: () => ({ handleSubmit: () => noOp, formState: {} }) },
+      "@/components/common/StorefrontLink": pass,
+      "@/utils/hooks/useToast": { useCustomToast: () => ({ showToast: noOp }) },
+      "@utils/hooks/useMediaQueryHook": { useMediaQuery: () => desktop },
+      "../OpenAuth": icon, "@components/common/icons/LoadingDots": icon,
+      "@/utils/type-guards": { isObject: (value) => typeof value === "object" && value !== null },
+      "@utils/hooks/useGuestCartToken": { useGuestCartToken: () => ({}) },
+      "@utils/actions": {},
+      "@/store/hooks": { useAppDispatch: () => noOp, useAppSelector: (selector) => selector({ user: { user } }) },
+      "@/store/slices/user-slice": {}, "@/store/slices/cart-slice": {},
+    };
+    const instance = { exports: {} };
+    new Function("require", "module", "exports", compiled)(
+      (name) => Object.hasOwn(mocks, name) ? mocks[name] : require(name), instance, instance.exports,
+    );
+    const html = renderToStaticMarkup(React.createElement(instance.exports.default));
+    const identity = [...html.matchAll(/<h[45]\b[^>]*>([^<]*)<\/h[45]>/g)].map((match) => match[1]);
+    assert.deepEqual(identity, expected);
   }
 });
