@@ -187,7 +187,7 @@ export default async function StorefrontProductDetail({
 
   const { reviews: productReviews, storefrontVideos, ...productData } = product;
   const videos = (storefrontVideos ?? []).flatMap((video) => {
-    const src = normalizeImageUrl(video.url.trim());
+    const src = normalizeImageUrl(video.url?.trim());
     if (!src) return [];
     return [{
       id: video.id,

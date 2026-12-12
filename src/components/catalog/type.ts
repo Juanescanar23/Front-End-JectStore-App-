@@ -43,7 +43,7 @@ export interface ProductSectionNode {
 export interface ProductNode extends ProductSectionNode {
   description?: string;
   shortDescription?: string;
-  storefrontVideos?: Array<{ id: string; url: string; mimeType: string | null; posterUrl: string | null }>;
+  storefrontVideos?: Array<{ id: string; url: string | null; mimeType: string | null; posterUrl: string | null }>;
   variants?: ProductNode[] | null;
   reviews?: ProductReviewNode[] | null;
   relatedProducts?: ProductSectionNode[] | null;

@@ -125,6 +125,43 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
     GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY, GraphQL.GET_PRODUCT_BY_URL_KEY]);
 });
 
+test("Clásica keeps the product gallery when a video URL is null", async (t) => {
+  env(t, { STOREFRONT_PRODUCT_VIDEOS_ENABLED: "true" });
+  const mediaQuery = Symbol("public product detail with videos");
+  const reviewsQuery = Symbol("product reviews");
+  const gallery = () => null;
+  const product = {
+    id: "1", name: "QA Café", urlKey: "qa-cafe", images: [{ url: "/storage/qa-cafe.webp" }],
+    storefrontVideos: [
+      { id: "1", url: null, mimeType: "video/mp4", posterUrl: "/storage/qa-poster.webp" },
+      { id: "2", url: " /storage/qa-cafe.mp4 ", mimeType: "video/mp4", posterUrl: null },
+    ],
+  };
+  const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
+    "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
+    "@/components/common/skeleton/ProductSkeleton": {},
+    "@/utils/constants": { getProductImageUrl: () => null },
+    "@/components/common/slider/HeroCarousel": gallery,
+    "@/graphql/catelog/queries/Product": { GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS: mediaQuery, GET_PRODUCT_REVIEWS: reviewsQuery },
+    "@/lib/graphql-fetch": { graphqlRequest: async (query) => {
+      if (query === reviewsQuery) return { products: { data: [] } };
+      assert.equal(query, mediaQuery);
+      return { products: { data: [product] } };
+    } },
+    "@components/catalog/product/RelatedProductsSection": {},
+    "@components/catalog/product/ProductInfo": () => null,
+    "@components/layout/navbar/MobileSearch": {},
+    "@/components/common/StorefrontVisit": () => null,
+    "@/utils/helper": {},
+  });
+
+  const [renderedGallery] = nodes(await renderProduct({ fullPath: "qa-cafe" }), gallery);
+  assert.deepEqual(renderedGallery.props.images, [{ src: "/storage/qa-cafe.webp", altText: "QA Café" }]);
+  assert.deepEqual(renderedGallery.props.videos, [
+    { id: "2", src: "/storage/qa-cafe.mp4", mimeType: "video/mp4", poster: "/storage/qa-cafe.webp" },
+  ]);
+});
+
 test("public cache reads stay tenant-local and private cookies bypass them", async () => {
   const context = loadSource("src/lib/storefront-experience/request-context.ts");
   for (const cookie of ["guest_cart_token=fixture", "session=fixture", `${runtime.EXPERIENCE_COOKIE}=pin; private=fixture`]) {
