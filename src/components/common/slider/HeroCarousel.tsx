@@ -1,11 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import Image from "next/image";
 import { ArrowLeftIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
 import { GridTileImage } from "@/components/theme/ui/grid/Tile";
-import { Shimmer } from "@/components/common/Shimmer";
 
 export default function HeroCarousel({
   images,
@@ -13,13 +11,10 @@ export default function HeroCarousel({
   images: { src: string; altText: string }[];
 }) {
   const [current, setCurrent] = React.useState(0);
-  const [isLoading, setIsLoading] = React.useState(true);
   const prevSlide = () => {
-    setIsLoading(true);
     setCurrent((prev) => (prev === 0 ? images.length - 1 : prev - 1));
   };
   const nextSlide = () => {
-    setIsLoading(true);
     setCurrent((prev) => (prev === images.length - 1 ? 0 : prev + 1));
   };
   const buttonClassName =
@@ -28,38 +23,20 @@ export default function HeroCarousel({
   return (
     <>
       <div className="group relative overflow-hidden">
-       <motion.div
-        key={current}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.6, ease: "easeInOut" }}
-        className="group relative h-full max-h-[738px] w-full overflow-hidden rounded-2xl"
-        style={{
-          aspectRatio: "380/316"
-        }}
-      >
-        <div className="relative h-full w-full">
-          {isLoading && (
-            <Shimmer 
-              className="absolute inset-0 z-10 h-full w-full" 
-              rounded="lg"
-            />
-          )}
+        <div
+          key={current}
+          className="group relative h-full max-h-[738px] w-full overflow-hidden rounded-2xl"
+          style={{ aspectRatio: "380/316" }}
+        >
           <Image
             fill
             alt={images[current]?.altText as string}
-            className={`h-full w-full object-cover transition duration-300 ease-in-out group-hover:scale-105 ${
-              isLoading ? 'opacity-0' : 'opacity-100'
-            }`}
+            className="h-full w-full object-cover transition duration-300 ease-in-out group-hover:scale-105"
             priority={true}
             sizes="(min-width: 1024px) 66vw, 100vw"
             src={images[current]?.src as string}
-            onLoadingComplete={() => setIsLoading(false)}
-            onError={() => setIsLoading(false)}
           />
         </div>
-      </motion.div>
 
         {images?.length > 1 ? (
           <div className="absolute bottom-[5%] flex w-full justify-center">
