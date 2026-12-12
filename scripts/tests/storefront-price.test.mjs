@@ -235,6 +235,14 @@ for (const [file, props] of [
   });
 }
 
+test("the cart count agrees in number with the articles ready to buy", () => {
+  for (const [itemsQty, label] of [[1, "1 artículo listo para comprar"], [2, "2 artículos listos para comprar"], ["3", "3 artículos listos para comprar"]]) {
+    const Cart = commerceLoader({ cartSnapshot: { ...cart, itemsQty } })("src/components/cart/CartPage.tsx").default;
+    const html = renderToStaticMarkup(React.createElement(Cart));
+    assert.ok(text(html).includes(label), label);
+  }
+});
+
 test("cart page and both drawers use a document link to the eligible checkout step", () => {
   const restricted = { ...cart, items: { edges: [{ ...cart.items.edges[0], product: { guestCheckout: false } }] } };
   const scenarios = [

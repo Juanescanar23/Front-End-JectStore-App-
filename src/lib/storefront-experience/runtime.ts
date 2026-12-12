@@ -5,6 +5,7 @@ import { request as httpsRequest } from "node:https";
 import type { ProductNode } from "@/components/catalog/type";
 import { parseNextStorefrontDocument, type NextStorefrontDocument } from "./document";
 import { readBrandColor } from "./brand";
+import { readSample, ROUTE_HEADER, SAMPLE_HEADER, timeBackend, type RequestSample } from "./request-timing";
 
 export const EXPERIENCE_COOKIE = "jectstore_experience";
 export const EXPERIENCE_REQUEST_HEADER = "x-jectstore-request-selection";
@@ -485,7 +486,7 @@ async function responseJson(response: Response): Promise<unknown> {
  * so Laravel receives the registered tenant Host without trusting public headers.
  * This transport never follows redirects and has no shared/persistent response cache.
  */
-function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> {
+export function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? httpsRequest : httpRequest;
     const request = transport(url, {
@@ -520,7 +521,7 @@ function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> 
 }
 
 export async function fetchStorefrontExperience({
-  host, incoming = new Headers(), pin, previewQuery, legacyGuestToken, legalAlias, fetcher = fixedBackendRequest,
+  host, incoming = new Headers(), pin, previewQuery, legacyGuestToken, legalAlias, fetcher = fixedBackendRequest, sample,
 }: {
   host: string;
   incoming?: Headers;
@@ -529,6 +530,7 @@ export async function fetchStorefrontExperience({
   legacyGuestToken?: string;
   legalAlias?: string;
   fetcher?: (url: URL, options: RequestInit) => Promise<Response>;
+  sample?: RequestSample;
 }): Promise<StorefrontExperience> {
   if (canonicalExperienceHost(host) !== host) throw new StorefrontExperienceError("host", 400);
   const preview = previewQuery !== undefined;
@@ -547,12 +549,15 @@ export async function fetchStorefrontExperience({
   if (language && language.length <= 256) requestHeaders.set("accept-language", language);
   const cookie = incoming.get("cookie");
   if (preview && cookie) requestHeaders.set("cookie", cookie);
+  const measurement = sample ?? (pin && !preview
+    ? readSample(host, incoming.get(SAMPLE_HEADER), incoming.get(ROUTE_HEADER)) : undefined);
   const deadline = AbortSignal.timeout(preview ? DRAFT_EXPERIENCE_TIMEOUT_MS : PUBLISHED_EXPERIENCE_TIMEOUT_MS);
   try {
-    const response = await fetcher(url, {
+    const read = () => fetcher(url, {
       method: "GET", headers: requestHeaders, cache: "no-store", redirect: "error",
       signal: deadline,
     });
+    const response = await (measurement && !preview ? timeBackend(measurement, "experience_http", requestHeaders, read) : read());
     if (!response.ok) {
       const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
       if (!preview && response.status === 503 && mediaType === "application/json") {

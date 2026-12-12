@@ -1085,8 +1085,30 @@ test("seeded carousels repeat only the products that were actually shown in a pr
   assert.equal(await Carousel({ ...all, excludeFrom: [recent, featured], currency: "USD" }), null);
 });
 
+test("the product-card title and image link to the same catalogue detail", () => {
+  const jsx = { jsx: element, jsxs: element, Fragment: "Fragment" };
+  const { ProductCard } = loadSource("src/components/catalog/product/ProductCard.tsx", {
+    "react/jsx-runtime": jsx,
+    "@/components/common/StorefrontLink": { __esModule: true, default: "Link" },
+    "@/components/theme/ui/grid/Grid": { __esModule: true, default: { Item: "GridItem" } },
+    "@/components/theme/ui/AddToCartButton": { __esModule: true, default: "AddToCartButton" },
+    "@/components/common/NextImage": { NextImage: "Image" },
+    "@/components/theme/ui/Price": { Price: "Price" },
+  });
+  const product = { id: "1", name: "Producto", type: "simple", urlKey: "producto", isSaleable: true };
+  const markup = ProductCard({ product, imageUrl: "/image.webp", price: "90", currency: "COP" });
+  const [heading] = nodes(markup, "h3");
+  const [titleLink] = nodes(heading, "Link");
+  const imageLink = nodes(markup, "Link").find(({ props }) => nodes(props.children, "Image").length === 1);
+  assert.ok(titleLink);
+  assert.ok(imageLink);
+  assert.equal(titleLink.props.children, product.name);
+  assert.equal(titleLink.props.href, "/product/producto");
+  assert.equal(imageLink.props.href, titleLink.props.href);
+});
+
 test("carousel preserves catalog salability through both actual product-card CTAs", async () => {
-  const products = [true, false, null, undefined].map((isSaleable, index) => ({
+  const products = [true, false, "0", "false", null, undefined].map((isSaleable, index) => ({
     id: String(index + 1), sku: `sku${index}`, name: `Product ${index}`, urlKey: `product-${index}`,
     price: "123.45", type: "simple", isSaleable,
   }));
@@ -1124,17 +1146,23 @@ test("carousel preserves catalog salability through both actual product-card CTA
     return { ...node, props: { ...node.props, children: expand(node.props?.children) } };
   };
   const rendered = await carousel({ options: { title: "Products", filters: {} }, layout: "grid", currency: "COP" });
-  assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, null, undefined]);
-  const buttons = nodes(expand(rendered), "button");
-  assert.equal(buttons.length, 8, "Desktop and mobile both retain their existing CTA");
+  assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, "0", "false", null, undefined]);
+  const cards = nodes(expand(rendered), "GridItem");
+  assert.equal(cards.length, products.length);
   for (const [index, product] of products.entries()) {
-    for (const button of buttons.slice(index * 2, index * 2 + 2)) {
+    const card = cards[index];
+    const buttons = nodes(card, "button");
+    const explicitlyOutOfStock = [false, "0", "false"].includes(product.isSaleable);
+    assert.equal(buttons.length, explicitlyOutOfStock ? 0 : 2);
+    assert.equal(nodes(card, "Link")[0].props.href, `/product/${product.urlKey}`);
+    for (const button of buttons) {
+      assert.equal(button.props["aria-label"], `Agregar ${product.name} al carrito`);
       assert.equal(button.props["aria-disabled"], product.isSaleable !== true);
       button.props.onClick();
     }
   }
   assert.deepEqual(added, [{ productId: "1", quantity: 1, token: undefined }, { productId: "1", quantity: 1, token: undefined }]);
-  assert.equal(warnings.length, 6, "Unavailable or unknown catalog state never dispatches an add-to-cart action");
+  assert.equal(warnings.length, 4, "Unknown catalog state never dispatches an add-to-cart action");
 });
 
 function frameClock() {
