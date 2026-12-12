@@ -474,7 +474,7 @@ async function responseJson(response: Response): Promise<unknown> {
  * so Laravel receives the registered tenant Host without trusting public headers.
  * This transport never follows redirects and has no shared/persistent response cache.
  */
-function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> {
+export function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? httpsRequest : httpRequest;
     const request = transport(url, {

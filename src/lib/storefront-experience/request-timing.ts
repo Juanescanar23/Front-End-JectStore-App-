@@ -4,7 +4,7 @@ const QA_HOST = "qa-cafe.staging.jectstore.com";
 export const SAMPLE_HEADER = "x-jectstore-perf";
 export const CALL_HEADER = "x-jectstore-perf-call";
 export const ROUTE_HEADER = "x-jectstore-perf-route";
-export type StorefrontRoute = "home" | "search" | "product";
+export type StorefrontRoute = "home" | "search" | "product" | "preview_home" | "preview_product";
 export type RequestSample = { nonce: string; route: StorefrontRoute };
 
 export function timingEnabled(): boolean {
@@ -16,6 +16,8 @@ export function timingEnabled(): boolean {
 
 export function storefrontRoute(path: string): StorefrontRoute | undefined {
   if (path === "/") return "home";
+  if (path === "/__storefront-next-published-preview") return "preview_home";
+  if (path === "/__storefront-next-product-preview") return "preview_product";
   if (/^\/search(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(path)) return "search";
   if (/^\/product\/[a-zA-Z0-9_-]+\/?$/.test(path)) return "product";
 }
@@ -24,7 +26,9 @@ export function readSample(
   host: string | null | undefined, nonce: string | null | undefined, route: string | null | undefined,
 ): RequestSample | undefined {
   if (!timingEnabled() || host?.toLowerCase() !== QA_HOST || !nonce || !/^[a-f0-9]{32}$/.test(nonce)) return;
-  if (route === "home" || route === "search" || route === "product") return { nonce, route };
+  if (route === "home" || route === "search" || route === "product" || route === "preview_home" || route === "preview_product") {
+    return { nonce, route };
+  }
 }
 
 export function readNavigationSample(
@@ -47,7 +51,7 @@ function opaqueId(value: string): string {
 
 type TimingEvent =
   | { phase: "experience" | "graphql"; elapsed_ms: number; outcome: "ok" | "error"; backend_call: boolean }
-  | { phase: "experience_http" | "graphql_http"; elapsed_ms: number; outcome: "ok" | "error"; call_id: string; status?: number }
+  | { phase: "experience_http" | "graphql_http" | "preview_http"; elapsed_ms: number; outcome: "ok" | "error"; call_id: string; status?: number; variant?: PreviewVariant; failure?: "timeout" | "transport" }
   | { phase: "next_http"; elapsed_ms: number; status?: number; outcome: "ok" | "aborted"; before_renderer_ms?: number; renderer_to_headers_ms?: number; renderer_to_finish_ms?: number };
 
 export function recordTiming(sample: RequestSample, timing: TimingEvent): void {
@@ -79,8 +83,11 @@ export async function timeRead<T>(
   }
 }
 
+type PreviewVariant = "published" | "draft";
+
 export async function timeBackend(
-  sample: RequestSample, phase: "experience_http" | "graphql_http", headers: Headers, send: () => Promise<Response>,
+  sample: RequestSample, phase: "experience_http" | "graphql_http" | "preview_http", headers: Headers, send: () => Promise<Response>,
+  preview?: { variant: PreviewVariant; signal?: AbortSignal | null },
 ): Promise<Response> {
   const callId = outboundSample(headers, sample);
   const start = performance.now();
@@ -90,7 +97,13 @@ export async function timeBackend(
     status = response.status;
     return response;
   } finally {
-    recordTiming(sample, { phase, elapsed_ms: ms(start), outcome: status && status < 400 ? "ok" : "error", call_id: callId, status });
+    recordTiming(sample, {
+      phase, elapsed_ms: ms(start), outcome: status && status < 400 ? "ok" : "error",
+      call_id: callId, status, variant: preview?.variant,
+      failure: preview && status === undefined
+        ? (preview.signal?.aborted && preview.signal.reason?.name === "TimeoutError" ? "timeout" : "transport")
+        : undefined,
+    });
   }
 }
 

@@ -2,9 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { EXPERIENCE_CONTEXT_HEADER, takeExperience } from "./request-context";
+import { readSample, SAMPLE_HEADER, timeBackend } from "./request-timing";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
-  experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience,
+  experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience, fixedBackendRequest,
   PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError, usesNextCheckoutForStagingQa,
 } from "./runtime";
 
@@ -60,5 +61,15 @@ export const getNextPublishedPreview = cache(async () => {
   if ((scope !== "home" && scope !== "product") || !query) {
     throw new StorefrontExperienceError("published-preview-query", 400);
   }
-  return fetchPublishedPreview(host, scope, query, incoming.get("cookie"));
+  const cookie = incoming.get("cookie");
+  const sample = readSample(host, incoming.get(SAMPLE_HEADER), scope === "home" ? "preview_home" : "preview_product");
+  if (!sample) return fetchPublishedPreview(host, scope, query, cookie);
+
+  const variant = scope === "product" && new URLSearchParams(query).has("draft") ? "draft" : "published";
+  return fetchPublishedPreview(host, scope, query, cookie, (url, options) => {
+    const outgoing = new Headers(options.headers);
+    return timeBackend(sample, "preview_http", outgoing, () => fixedBackendRequest(url, { ...options, headers: outgoing }), {
+      variant, signal: options.signal,
+    });
+  });
 });

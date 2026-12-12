@@ -76,10 +76,15 @@ export async function proxy(request: NextRequest) {
       // One nonce per uncached HTML response. Next applies it to its own
       // streaming scripts, leaving merchant HTML unable to execute scripts.
       const policy = isolatedPreviewPolicy(forwarded);
+      if (sample) {
+        forwarded.set(SAMPLE_HEADER, sample.nonce);
+        forwarded.set(ROUTE_HEADER, sample.route);
+      }
       const response = NextResponse.next({ request: { headers: forwarded } });
       for (const [header, value] of Object.entries(responseHeaders)) response.headers.set(header, value);
       response.headers.set("X-Frame-Options", "SAMEORIGIN");
       response.headers.set("Content-Security-Policy", policy);
+      if (sample) markRendererStart(sample);
       return response;
     }
     if (pathname === PREVIEW_PATH || pathname === `${PREVIEW_PATH}/`) {

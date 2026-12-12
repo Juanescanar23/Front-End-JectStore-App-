@@ -34,6 +34,7 @@ export function registerStorefrontHttpTiming(): void {
 
     response.once("close", () => {
       endRenderObservation(sample);
+      if (sample.route.startsWith("preview_") && render.proxyEnd === undefined) return;
       const finish = performance.now();
       recordTiming(sample, {
         phase: "next_http",
