@@ -19,28 +19,35 @@ function SubmitButton({
   pending,
   type,
   isSaleable,
+  panelPreview = false,
 }: {
   selectedVariantId: boolean;
   pending: boolean;
   type: string;
   isSaleable: boolean;
+  panelPreview?: boolean;
 }) {
   const buttonClasses =
     "sf-branded-action relative flex h-fit w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-4 text-sm font-semibold tracking-wide text-white transition hover:bg-neutral-800 lg:w-auto lg:min-w-[11.75rem]";
   const disabledClasses = "cursor-wait opacity-60";
   const hydrated = useSyncExternalStore(subscribeToHydration, browserHasHandlers, serverHasHandlers);
   const unavailable = !hydrated || pending;
+  const addLabel = "Agregar al carrito";
+  const soldOutLabel = "Agotado";
+  const previewLabel = (label: string) => panelPreview ? (
+    <span data-panel-stock-purchase-label data-available-label={addLabel} data-sold-out-label={soldOutLabel}>{label}</span>
+  ) : label;
 
   if (!isSaleable) {
     return (
       <button
         aria-disabled
-        aria-label="Agotado"
+        aria-label={soldOutLabel}
         type="button"
         disabled
         className={clsx(buttonClasses, "opacity-60 !cursor-not-allowed")}
       >
-        Agotado
+        {previewLabel(soldOutLabel)}
       </button>
     );
   }
@@ -54,7 +61,7 @@ function SubmitButton({
         disabled={!selectedVariantId}
         className={clsx(buttonClasses, "opacity-60 !cursor-not-allowed")}
       >
-        Agregar al carrito
+        {previewLabel(addLabel)}
       </button>
     );
   }
@@ -63,7 +70,7 @@ function SubmitButton({
     <button
       aria-disabled={unavailable}
       disabled={unavailable}
-      aria-label="Agregar al carrito"
+      aria-label={addLabel}
       type="submit"
       className={clsx(buttonClasses, {
         "hover:opacity-90": true,
@@ -73,7 +80,7 @@ function SubmitButton({
       <div className="absolute left-0 ml-4">
         {pending ? <LoadingDots className="sf-branded-loading mb-3 bg-white" /> : ""}
       </div>
-      Agregar al carrito
+      {previewLabel(addLabel)}
     </button>
   );
 }
@@ -118,6 +125,7 @@ export function AddToCart({
   isSaleable = true,
   allowsCheckout = true,
   showSoldOutWhatsappCta = false,
+  panelPreview = false,
   soldOutWhatsappUrl,
   soldOutHelperText,
 }: {
@@ -129,6 +137,7 @@ export function AddToCart({
   isSaleable?: boolean;
   allowsCheckout?: boolean;
   showSoldOutWhatsappCta?: boolean;
+  panelPreview?: boolean;
   soldOutWhatsappUrl?: string | null;
   soldOutHelperText?: string;
 }) {
@@ -199,8 +208,8 @@ export function AddToCart({
         )}
         onSubmit={handleSubmit(actionWithVariant)}
       >
-        {!showSoldOutWhatsappCta && isSaleable && allowsCheckout ? (
-          <div className="flex items-center justify-start lg:flex-none">
+        {!showSoldOutWhatsappCta && (isSaleable || panelPreview) && allowsCheckout ? (
+          <div className="flex items-center justify-start lg:flex-none" hidden={!isSaleable} data-panel-stock-state={panelPreview ? "available" : undefined}>
             <div className="flex items-center rounded-full border border-neutral-900">
               <div
                 aria-label="Disminuir cantidad"
@@ -257,6 +266,7 @@ export function AddToCart({
               selectedVariantId={buttonStatus}
               type={type || ""}
               isSaleable={isSaleable}
+              panelPreview={panelPreview}
             />
           ) : (
             <>

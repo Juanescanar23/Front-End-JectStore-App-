@@ -5,7 +5,7 @@ import { EXPERIENCE_CONTEXT_HEADER, takeExperience } from "./request-context";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
   experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience,
-  PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError, usesNextCheckoutForStagingQa,
+  PREVIEW_QUERY_HEADER, PANEL_PREVIEW_PROTOCOL_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError, usesNextCheckoutForStagingQa,
 } from "./runtime";
 
 /** React memoizes one immutable release for the entire RSC request/shell. */
@@ -62,3 +62,14 @@ export const getNextPublishedPreview = cache(async () => {
   }
   return fetchPublishedPreview(host, scope, query, incoming.get("cookie"));
 });
+
+export function panelPreviewProblem(error: unknown, incoming: Headers): "timeout" | "unavailable" | null {
+  if (incoming.get(PANEL_PREVIEW_PROTOCOL_HEADER) !== "2") return null;
+
+  if (error instanceof StorefrontExperienceError) {
+    if (error.status === 404) return null;
+    if (error.code === "panel-preview-timeout") return "timeout";
+  }
+
+  return "unavailable";
+}

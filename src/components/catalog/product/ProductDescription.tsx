@@ -4,7 +4,7 @@ import { Rating } from "@/components/common/Rating";
 import { AddToCart } from "@/components/cart/AddToCart";
 import { VariantSelector } from "./VariantSelector";
 import { ProductMoreDetails } from "./ProductMoreDetail";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { getVariantInfo } from "@utils/hooks/useVariantInfo";
 import { useSearchParams } from "next/navigation";
 import Prose from "@components/theme/search/Prose";
@@ -33,6 +33,7 @@ export function ProductDescription({
   whatsappProductUrl,
   localeCode,
   draftPreview = false,
+  panelPreview = false,
 }: {
   product: ProductData;
   reviews: ProductReviewNode[];
@@ -43,6 +44,7 @@ export function ProductDescription({
   whatsappProductUrl: string | null;
   localeCode: string | null;
   draftPreview?: boolean;
+  panelPreview?: boolean;
 }) {
   const configurableProductIndexData =
     safeParse<Record<string, Record<string, number>>>(
@@ -77,6 +79,8 @@ export function ProductDescription({
     safeCurrencyCode(pricedProduct),
   );
   const showFromPrice = product.type === "configurable" && !purchaseState.selectedVariant;
+  const showStock = !draftPreview || typeof product.isSaleable === "boolean";
+  const stockStates = panelPreview ? [true, false] : [purchaseState.isSaleable];
 
   const additionalData = productSwatchReview?.attributeValues || [];
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
@@ -104,11 +108,18 @@ export function ProductDescription({
         <nav aria-label={getStorefrontCopy("breadcrumbLabel", localeRoot)} className="mb-2 text-sm text-neutral-500 dark:text-neutral-400">
           <ol className="flex flex-wrap gap-x-2">
             <li><Link href="/" className="hover:underline">{getStorefrontCopy("homeBreadcrumb", localeRoot)}</Link></li>
-            {category?.slug && <li><span aria-hidden="true">/ </span><Link href={`/search/${encodeURIComponent(category.slug)}`} className="hover:underline">{category.name}</Link></li>}
-            <li aria-current="page"><span aria-hidden="true">/ </span>{product.name}</li>
+            {(category?.slug || panelPreview) && (
+              <li hidden={!category?.slug} data-panel-product-category={panelPreview ? "" : undefined}>
+                <span aria-hidden="true">/ </span>
+                <Link href={category?.slug ? `/search/${encodeURIComponent(category.slug)}` : "/search"} className="hover:underline" data-panel-product-category-name={panelPreview ? "" : undefined}>
+                  {category?.name}
+                </Link>
+              </li>
+            )}
+            <li aria-current="page"><span aria-hidden="true">/ </span>{panelPreview ? <span data-panel-product-field="name">{product.name}</span> : product.name}</li>
           </ol>
         </nav>
-        <h1 className="font-outfit text-2xl md:text-3xl lg:text-4xl font-semibold">
+        <h1 className="font-outfit text-2xl md:text-3xl lg:text-4xl font-semibold" data-panel-product-field={panelPreview ? "name" : undefined}>
           {product?.name || ""}
         </h1>
 
@@ -123,10 +134,11 @@ export function ProductDescription({
               amount={price.amount}
               currencyCode={price.currencyCode}
               className="font-outfit text-xl md:text-2xl font-semibold"
+              data-panel-product-field={panelPreview ? "price" : undefined}
             />
-            {!showFromPrice && price.previousAmount !== null && (
-              <del className="text-sm text-gray-600 dark:text-gray-400">
-                <Price amount={price.previousAmount} currencyCode={price.currencyCode} />
+            {!showFromPrice && (price.previousAmount !== null || panelPreview) && (
+              <del className="text-sm text-gray-600 dark:text-gray-400" data-panel-product-field={panelPreview ? "previous_price" : undefined} hidden={price.previousAmount === null}>
+                {price.previousAmount !== null && <Price amount={price.previousAmount} currencyCode={price.currencyCode} />}
               </del>
             )}
           </div>
@@ -142,25 +154,29 @@ export function ProductDescription({
           )}
         </div>
 
-        {!draftPreview && <div className="mt-2 flex flex-wrap items-center gap-3">
-          <span
-            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] ${
-              purchaseState.isSaleable
-                ? "bg-neutral-100 text-neutral-900"
-                : "bg-neutral-900 text-white"
-            }`}
-          >
-            {purchaseState.statusLabel}
-          </span>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
-            {purchaseState.showWhatsAppCta
-              ? "Producto agotado por ahora."
-              : purchaseState.isSaleable
-                ? allowsCheckout
-                  ? "Disponible para compra."
-                  : "Disponible para pedir por WhatsApp."
-                : "Este producto no está disponible en este momento."}
-          </p>
+        {(showStock || panelPreview) && <div className="mt-2 flex flex-wrap items-center gap-3" hidden={!showStock} data-panel-product-stock={panelPreview ? "" : undefined}>
+          {stockStates.map((available) => {
+            const state = available ? "available" : "sold-out";
+            const current = available === purchaseState.isSaleable;
+            return (
+              <Fragment key={state}>
+                <span
+                  data-panel-stock-state={panelPreview ? state : undefined}
+                  hidden={!current}
+                  className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] ${
+                    available ? "bg-neutral-100 text-neutral-900" : "bg-neutral-900 text-white"
+                  }`}
+                >
+                  {current ? purchaseState.statusLabel : available ? "Disponible" : "Agotado"}
+                </span>
+                {!draftPreview && <p data-panel-stock-state={panelPreview ? state : undefined} hidden={!current} className="text-sm text-neutral-600 dark:text-neutral-400">
+                  {available
+                    ? allowsCheckout ? "Disponible para compra." : "Disponible para pedir por WhatsApp."
+                    : purchaseState.showWhatsAppCta ? "Producto agotado por ahora." : "Este producto no está disponible en este momento."}
+                </p>}
+              </Fragment>
+            );
+          })}
         </div>}
       </div>
 
@@ -191,6 +207,7 @@ export function ProductDescription({
               showSoldOutWhatsappCta={purchaseState.showWhatsAppCta}
               soldOutWhatsappUrl={purchaseState.whatsappUrl}
               soldOutHelperText={SOLD_OUT_WHATSAPP_HELPER}
+              panelPreview={panelPreview}
             />
           </div>
 
@@ -202,10 +219,12 @@ export function ProductDescription({
         </div>
       </div>}
 
-      {product?.shortDescription ? (
+      {product?.shortDescription || panelPreview ? (
         <Prose
           className="mb-6 mt-6 text-base font-light text-selected-black dark:text-white"
-          html={product.shortDescription}
+          html={product.shortDescription ?? ""}
+          previewField={panelPreview ? "short_description" : undefined}
+          hidden={!product?.shortDescription}
         />
       ) : null}
 
@@ -218,6 +237,7 @@ export function ProductDescription({
         productId={product?.id ?? ""}
         expandedKeys={expandedKeys}
         setExpandedKeys={setExpandedKeys}
+        panelPreview={panelPreview}
       />
     </>
   );

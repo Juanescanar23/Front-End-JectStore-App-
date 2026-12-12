@@ -14,6 +14,7 @@ export const REQUEST_PIN_MAX_AGE = 60;
 export const PREVIEW_PATH = "/__storefront-next-preview";
 export const PUBLISHED_PREVIEW_SCOPE_HEADER = "x-jectstore-next-published-preview-scope";
 export const PUBLISHED_PREVIEW_QUERY_HEADER = "x-jectstore-next-published-preview-query";
+export const PANEL_PREVIEW_PROTOCOL_HEADER = "x-jectstore-panel-preview-protocol";
 export const PUBLISHED_PREVIEW_PATHS = {
   home: "/__storefront-next-published-preview",
   product: "/__storefront-next-product-preview",
@@ -392,13 +393,15 @@ export async function fetchPublishedPreview(
   if (canonicalExperienceHost(host) !== host || !cookie) throw new StorefrontExperienceError("published-preview-forbidden", 403);
   const url = new URL(`/api/storefront/next-published-preview/${scope}`, configuredOrigin("backend"));
   url.search = validatePublishedPreviewQuery(query, scope, host);
+  const deadline = AbortSignal.timeout(5000);
   let response: Response;
   try {
     response = await fetcher(url, {
       method: "GET", headers: { Accept: "application/json", Host: host, Cookie: cookie, "Cache-Control": "no-store" },
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+      cache: "no-store", redirect: "error", signal: deadline,
     });
   } catch {
+    if (deadline.aborted) throw new StorefrontExperienceError("panel-preview-timeout", 504);
     throw new StorefrontExperienceError("published-preview-backend");
   }
   if (!response.ok) throw new StorefrontExperienceError("published-preview-backend", response.status);
@@ -428,8 +431,9 @@ export async function fetchPublishedPreview(
 }
 
 function draftProduct(value: unknown, id: number, currency: string): ProductNode {
-  const { id: projectedId, type, name, short_description, description_html, price, media } = object(value);
+  const { id: projectedId, type, name, short_description, description_html, price, media, availability, category } = object(value);
   const { amount, currency: priceCurrency } = object(price);
+  const state = availability === undefined ? undefined : object(availability).state;
   if (projectedId !== id || typeof type !== "string" || !["simple", "configurable", "virtual", "downloadable", "grouped", "bundle", "booking"].includes(type)
     || typeof name !== "string" || typeof short_description !== "string" || typeof description_html !== "string"
     || !Array.isArray(media) || media.length > 20 || priceCurrency !== currency
@@ -444,10 +448,18 @@ function draftProduct(value: unknown, id: number, currency: string): ProductNode
     }
     return { url: src };
   });
+  const categories = [];
+  if (category !== undefined) {
+    const { name, slug } = object(category);
+    if (typeof name !== "string" || typeof slug !== "string" || !name || !slug) {
+      throw new StorefrontExperienceError("published-preview-product");
+    }
+    categories.push({ name, slug });
+  }
   return {
-    id: String(id), sku: "", type, name, shortDescription: short_description, description: description_html, images,
+    id: String(id), sku: "", type, name, shortDescription: short_description, description: description_html, images, categories,
     storefrontPrice: amount === null ? null : { regular: amount, final: amount, currencyCode: currency },
-    isSaleable: false, reviews: null,
+    isSaleable: state === "available" ? true : state === "out_of_stock" ? false : null, reviews: null,
   };
 }
 
@@ -535,10 +547,11 @@ export async function fetchStorefrontExperience({
   if (language && language.length <= 256) requestHeaders.set("accept-language", language);
   const cookie = incoming.get("cookie");
   if (preview && cookie) requestHeaders.set("cookie", cookie);
+  const deadline = AbortSignal.timeout(preview ? DRAFT_EXPERIENCE_TIMEOUT_MS : PUBLISHED_EXPERIENCE_TIMEOUT_MS);
   try {
     const response = await fetcher(url, {
       method: "GET", headers: requestHeaders, cache: "no-store", redirect: "error",
-      signal: AbortSignal.timeout(preview ? DRAFT_EXPERIENCE_TIMEOUT_MS : PUBLISHED_EXPERIENCE_TIMEOUT_MS),
+      signal: deadline,
     });
     if (!response.ok) {
       const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -546,11 +559,12 @@ export async function fetchStorefrontExperience({
         const closed = parseStorefrontClosure(await responseJson(response));
         if (closed) throw new StorefrontClosedError(closed);
       }
-      throw new StorefrontExperienceError(`backend-${response.status}`);
+      throw new StorefrontExperienceError(`backend-${response.status}`, preview ? response.status : undefined);
     }
     return parseStorefrontExperience(await responseJson(response), preview);
   } catch (error) {
     if (error instanceof StorefrontExperienceError) throw error;
+    if (preview && deadline.aborted) throw new StorefrontExperienceError("panel-preview-timeout", 504);
     throw new StorefrontExperienceError("backend-unreachable");
   }
 }

@@ -9,8 +9,10 @@ import { Shimmer } from "@/components/common/Shimmer";
 
 export default function HeroCarousel({
   images,
+  panelPreview = false,
 }: {
   images: { src: string; altText: string }[];
+  panelPreview?: boolean;
 }) {
   const [current, setCurrent] = React.useState(0);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -84,8 +86,8 @@ export default function HeroCarousel({
         ) : null}
       </div>
 
-      {images?.length > 1 ? (
-     <ul className="fade-in my-3 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden py-1 sm:my-7 lg:mb-0">
+      {images?.length > 1 || panelPreview ? (
+     <ul className="fade-in my-3 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden py-1 sm:my-7 lg:mb-0" data-panel-product-thumbnails={panelPreview ? "" : undefined} hidden={panelPreview && images.length <= 1}>
   {images.map((image, index) => {
     const isActive = index === current;
 
