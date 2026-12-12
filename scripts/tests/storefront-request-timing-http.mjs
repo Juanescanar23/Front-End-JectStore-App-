@@ -203,6 +203,15 @@ try {
   const response = await query(port, "/", home);
   assert.equal(response.status, 200);
   assert.ok(Object.keys(response.headers).every(name => !name.startsWith("x-jectstore-perf")));
+  const fontPath = response.html.match(/href="(\/_next\/static\/media\/[^"?]+\.woff2(?:\?[^"]*)?)"/)?.[1]
+    ?? response.headers.link?.match(/<(\/_next\/static\/media\/[^>?]+\.woff2(?:\?[^>]*)?)>/)?.[1];
+  assert.ok(fontPath, "The built storefront preloads its font");
+  const font = await query(port, fontPath, "", host, { Origin: "null", "Sec-Fetch-Site": "cross-site" });
+  assert.equal(font.status, 200);
+  assert.match(font.headers["content-type"], /^font\/woff2/);
+  assert.equal(font.headers["access-control-allow-origin"], "*");
+  assert.equal(font.headers["access-control-allow-credentials"], undefined);
+
   const second = nonce();
   await query(port, "/", second);
   const search = nonce();

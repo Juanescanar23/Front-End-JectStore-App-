@@ -933,7 +933,9 @@ test("Clásica loads only an explicitly configured six-digit color from a real N
 });
 
 test("the same storefront shell applies a readable action color in the public page and signed previews", async () => {
+  const requestHeaders = new Headers();
   const shellMocks = {
+    "next/headers": { headers: async () => requestHeaders },
     "./footer": { default: "footer", __esModule: true },
     "./navbar": { default: "nav", __esModule: true },
     "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
@@ -944,6 +946,10 @@ test("the same storefront shell applies a readable action color in the public pa
   const unbranded = await shell({ document });
   assert.equal(unbranded.props["data-sf-brand"], undefined);
   assert.equal(unbranded.props.style, undefined);
+  assert.equal(nodes(unbranded, "nav")[0].props.panelPreview, false);
+  requestHeaders.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  assert.equal(nodes(await shell({ document }), "nav")[0].props.panelPreview, true);
+  requestHeaders.delete(runtime.PANEL_PREVIEW_PROTOCOL_HEADER);
   assert.equal((await shell({ document, brandColor: "#AAAAAA;}body{color:red" })).props.style, undefined);
   const lime = await shell({ document, brandColor: "#C6F432" });
   assert.equal(lime.props["data-sf-brand"], "");

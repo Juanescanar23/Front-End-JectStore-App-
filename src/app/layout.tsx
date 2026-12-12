@@ -33,7 +33,7 @@ export const outfit = Outfit({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "600"],
   variable: "--font-outfit",
-  display: "optional",
+  display: "swap",
   preload: true,
 });
 

@@ -31,57 +31,49 @@ function SubmitButton({
     "sf-branded-action relative flex h-fit w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-4 text-sm font-semibold tracking-wide text-white transition hover:bg-neutral-800 lg:w-auto lg:min-w-[11.75rem]";
   const disabledClasses = "cursor-wait opacity-60";
   const hydrated = useSyncExternalStore(subscribeToHydration, browserHasHandlers, serverHasHandlers);
-  const unavailable = !hydrated || pending;
+  const unavailable = (!panelPreview && !hydrated) || pending;
+  const needsVariant = !selectedVariantId && type === "configurable";
   const addLabel = "Agregar al carrito";
   const soldOutLabel = "Agotado";
-  const previewLabel = (label: string) => panelPreview ? (
-    <span data-panel-stock-purchase-label data-available-label={addLabel} data-sold-out-label={soldOutLabel}>{label}</span>
-  ) : label;
-
-  if (!isSaleable) {
-    return (
-      <button
-        aria-disabled
-        aria-label={soldOutLabel}
-        type="button"
-        disabled
-        className={clsx(buttonClasses, "opacity-60 !cursor-not-allowed")}
-      >
-        {previewLabel(soldOutLabel)}
-      </button>
-    );
-  }
-
-  if (!selectedVariantId && type === "configurable") {
-    return (
-      <button
-        aria-disabled
-        aria-label="Selecciona una opción"
-        type="button"
-        disabled={!selectedVariantId}
-        className={clsx(buttonClasses, "opacity-60 !cursor-not-allowed")}
-      >
-        {previewLabel(addLabel)}
-      </button>
-    );
-  }
+  const soldOut = (
+    <button
+      aria-disabled
+      aria-label={soldOutLabel}
+      type="button"
+      disabled
+      hidden={panelPreview && isSaleable}
+      data-panel-stock-state={panelPreview ? "sold-out" : undefined}
+      className={clsx(buttonClasses, "opacity-60 !cursor-not-allowed")}
+    >
+      {soldOutLabel}
+    </button>
+  );
+  if (!panelPreview && !isSaleable) return soldOut;
 
   return (
-    <button
-      aria-disabled={unavailable}
-      disabled={unavailable}
-      aria-label={addLabel}
-      type="submit"
-      className={clsx(buttonClasses, {
-        "hover:opacity-90": true,
-        [disabledClasses]: unavailable,
-      })}
-    >
-      <div className="absolute left-0 ml-4">
-        {pending ? <LoadingDots className="sf-branded-loading mb-3 bg-white" /> : ""}
-      </div>
-      {previewLabel(addLabel)}
-    </button>
+    <>
+      {panelPreview && soldOut}
+      <button
+        aria-disabled={unavailable || needsVariant}
+        disabled={unavailable || needsVariant}
+        aria-label={needsVariant ? "Selecciona una opción" : addLabel}
+        type={panelPreview || needsVariant ? "button" : "submit"}
+        hidden={panelPreview && !isSaleable}
+        data-panel-stock-state={panelPreview ? "available" : undefined}
+        className={clsx(buttonClasses, {
+          "hover:opacity-90": !needsVariant,
+          "opacity-60 !cursor-not-allowed": needsVariant,
+          [disabledClasses]: unavailable && !needsVariant,
+        })}
+      >
+        {!needsVariant && (
+          <div className="absolute left-0 ml-4">
+            {pending ? <LoadingDots className="sf-branded-loading mb-3 bg-white" /> : ""}
+          </div>
+        )}
+        {addLabel}
+      </button>
+    </>
   );
 }
 
