@@ -61,6 +61,27 @@ test("the product gallery renders its existing generic image immediately", () =>
   assert.doesNotMatch(html, /aria-label="Imagen siguiente"/);
 });
 
+test("the gallery exposes a video thumbnail without mounting or preloading an inactive video", () => {
+  const html = renderToStaticMarkup(createElement(HeroCarousel, {
+    images: [{ src: "/image/qa-photo.webp", altText: "QA principal" }],
+    videos: [{ id: "8", src: "/storage/qa.mp4", mimeType: "video/mp4", poster: "/image/qa-poster.webp" }],
+  }));
+  assertVisibleImage(html, "/image/qa-photo.webp");
+  assertVisibleImage(html, "/image/qa-poster.webp");
+  assert.match(html, /aria-label="Ver video del producto"/);
+  assert.doesNotMatch(html, /<video|\/storage\/qa\.mp4/);
+});
+
+test("the native player has poster and inline controls, without autoplay", () => {
+  const html = renderToStaticMarkup(createElement(HeroCarousel, {
+    images: [],
+    videos: [{ id: "9", src: "/storage/qa.mp4", mimeType: "video/mp4", poster: "/image/qa-poster.webp" }],
+  }));
+  assert.match(html, /<video[^>]*poster="\/image\/qa-poster\.webp"[^>]*controls=""[^>]*playsInline=""[^>]*preload="none"/i);
+  assert.match(html, /<source src="\/storage\/qa\.mp4" type="video\/mp4"/);
+  assert.doesNotMatch(html, /autoplay/i);
+});
+
 for (const Component of [GridTileImage, NextImage]) {
   test(`${Component.name} shows catalog photos and the existing generic image without JavaScript`, () => {
     for (const src of ["/image/qa-tile.webp", NOT_IMAGE]) {

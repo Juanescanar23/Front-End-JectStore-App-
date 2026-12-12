@@ -14,7 +14,7 @@ import {
   PRODUCT_TYPE,
 } from "@/utils/constants";
 import HeroCarousel from "@/components/common/slider/HeroCarousel";
-import { GET_PRODUCT_BY_URL_KEY, GET_PUBLIC_PRODUCT_DETAIL, GET_PRODUCT_REVIEWS } from "@/graphql/catelog/queries/Product";
+import { GET_PRODUCT_BY_URL_KEY, GET_PUBLIC_PRODUCT_DETAIL, GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS, GET_PRODUCT_REVIEWS } from "@/graphql/catelog/queries/Product";
 import { graphqlRequest } from "@/lib/graphql-fetch";
 import { PANEL_PREVIEW_PROTOCOL_HEADER } from "@/lib/storefront-experience/runtime";
 import { ProductNode, ProductsResponse } from "@/components/catalog/type";
@@ -104,13 +104,15 @@ export const getSingleProduct = cache(async (urlKey: string, preview: boolean) =
       },
     });
 
-    const dataById = await graphqlRequest<SingleProductResponse>(
-      preview ? GET_PRODUCT_BY_URL_KEY : GET_PUBLIC_PRODUCT_DETAIL,
-      {
-        input,
-      },
+    const showVideos = !preview && process.env.STOREFRONT_PRODUCT_VIDEOS_ENABLED === "true";
+    const readDetail = (query: typeof GET_PUBLIC_PRODUCT_DETAIL) => graphqlRequest<SingleProductResponse>(
+      query,
+      { input },
       preview ? { noCache: true } : { publicCatalog: true, tags: ["product"], life: "seconds" }
     );
+    const dataById = await (showVideos
+      ? readDetail(GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS).catch(() => readDetail(GET_PUBLIC_PRODUCT_DETAIL))
+      : readDetail(preview ? GET_PRODUCT_BY_URL_KEY : GET_PUBLIC_PRODUCT_DETAIL));
 
     return dataById?.products?.data?.[0] || null;
   } catch (error) {
@@ -183,7 +185,17 @@ export default async function StorefrontProductDetail({
     sku: product?.sku,
   };
 
-  const { reviews: productReviews, ...productData } = product;
+  const { reviews: productReviews, storefrontVideos, ...productData } = product;
+  const videos = (storefrontVideos ?? []).flatMap((video) => {
+    const src = normalizeImageUrl(video.url?.trim());
+    if (!src) return [];
+    return [{
+      id: video.id,
+      src,
+      mimeType: video.mimeType,
+      poster: normalizeImageUrl(video.posterUrl?.trim()) ?? heroImages[0].src,
+    }];
+  });
   const showReviews = productReviews !== null;
   const reviews = Array.isArray(productReviews) ? productReviews : [];
 
@@ -200,7 +212,7 @@ export default async function StorefrontProductDetail({
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-y-4 rounded-lg px-4 pb-0 pt-4 xss:px-7.5 sm:gap-y-6 md:py-7.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(420px,36rem)] lg:items-start lg:gap-10 xl:grid-cols-[minmax(0,1.02fr)_minmax(460px,40rem)] xl:gap-14">
         <div className="h-full w-full min-w-0" data-panel-product-gallery={panelPreview ? NOT_IMAGE : undefined}>
           <Suspense fallback={<ProductGallerySkeleton />}>
-            <HeroCarousel images={heroImages} panelPreview={panelPreview} />
+            <HeroCarousel images={heroImages} videos={videos} panelPreview={panelPreview} />
           </Suspense>
         </div>
         <div className="w-full min-w-0">

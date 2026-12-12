@@ -126,7 +126,7 @@ export const GET_PRODUCT_BY_URL_KEY = gql`
   }
 `;
 
-export const GET_PUBLIC_PRODUCT_DETAIL = gql`
+const publicProductDetailQuery = (videoFields: string) => gql`
   ${PRODUCT_DETAILED_FRAGMENT}
 
   query GetPublicProductDetail($input: [FilterHomeCategoriesInput!]) {
@@ -147,6 +147,7 @@ export const GET_PUBLIC_PRODUCT_DETAIL = gql`
         images {
           url
         }
+        ${videoFields}
         cacheBaseImage {
           smallImageUrl
           mediumImageUrl
@@ -208,6 +209,11 @@ export const GET_PUBLIC_PRODUCT_DETAIL = gql`
     }
   }
 `;
+
+export const GET_PUBLIC_PRODUCT_DETAIL = publicProductDetailQuery("");
+export const GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS = publicProductDetailQuery(
+  "storefrontVideos { id url mimeType posterUrl }",
+);
 
 export const GET_PRODUCT_REVIEWS = gql`
   ${PRODUCT_REVIEW_FRAGMENT}
