@@ -1040,7 +1040,16 @@ test("carousel preserves catalog salability through both actual product-card CTA
   };
   const rendered = await carousel({ options: { title: "Products", filters: {} }, layout: "grid", currency: "COP" });
   assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, null, undefined]);
-  const buttons = nodes(expand(rendered), "button");
+  const expanded = expand(rendered);
+  const names = nodes(expanded, "h3");
+  assert.equal(names.length, products.length);
+  for (const [index, product] of products.entries()) {
+    const destination = `/product/${product.urlKey}`;
+    const titleLinks = nodes(names[index], "Link");
+    assert.deepEqual(titleLinks.map(({ props }) => [props.href, props.children]), [[destination, product.name]]);
+    assert.equal(nodes(expanded, "Link").some(({ props }) => props.href === destination && nodes(props.children, "Image").length === 1), true);
+  }
+  const buttons = nodes(expanded, "button");
   assert.equal(buttons.length, 8, "Desktop and mobile both retain their existing CTA");
   for (const [index, product] of products.entries()) {
     for (const button of buttons.slice(index * 2, index * 2 + 2)) {

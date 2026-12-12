@@ -21,6 +21,18 @@ export const ProductCard: FC<{
 }> = ({ currency, price, storefrontPrice, imageUrl, product }) => {
   const displayedPrice = resolveProductPrice(storefrontPrice, price, currency);
   const showFromPrice = product.type === "configurable";
+  const productHref = product.urlKey?.trim() ? `/product/${product.urlKey}` : undefined;
+  const image = (
+    <div className="aspect-[353/283] h-auto truncate rounded-lg">
+      <NextImage
+        alt={product.name || "Imagen del producto"}
+        src={imageUrl}
+        width={353}
+        height={283}
+        className="rounded-lg bg-neutral-100 object-cover transition duration-300 ease-in-out group-hover:scale-105"
+      />
+    </div>
+  );
 
   return (
     <Grid.Item
@@ -28,17 +40,11 @@ export const ProductCard: FC<{
       className="animate-fadeIn gap-y-4.5 flex flex-col"
     >
       <div className="group relative overflow-hidden rounded-lg">
-        <Link href={`/product/${product.urlKey}`} aria-label={`Ver ${product.name}`}>
-          <div className="aspect-[353/283] h-auto truncate rounded-lg">
-            <NextImage
-              alt={product?.name || "Imagen del producto"}
-              src={imageUrl}
-              width={353}
-              height={283}
-              className={`rounded-lg bg-neutral-100 object-cover transition duration-300 ease-in-out group-hover:scale-105`}
-            />
-          </div>
-        </Link>
+        {productHref ? (
+          <Link href={productHref} aria-label={`Ver ${product.name}`}>
+            {image}
+          </Link>
+        ) : image}
         <div
           className={`hidden lg:block absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-x-4 rounded-full border-[1.5px] border-white bg-white/70 px-4 py-1.5 text-xs font-semibold text-black opacity-0 shadow-2xl backdrop-blur-md duration-300 group-hover:opacity-100 focus-within:opacity-100 dark:text-white`}
         >
@@ -53,7 +59,9 @@ export const ProductCard: FC<{
 
       <div>
         <h3 className="mb-2.5 text-sm font-medium md:text-lg">
-          {product?.name}
+          {productHref && product.name ? (
+            <Link href={productHref} prefetch={false}>{product.name}</Link>
+          ) : product.name}
         </h3>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
