@@ -4,7 +4,8 @@ import { getRuntimeHost } from "@/utils/server/tenant-runtime";
 
 export async function GET() {
   try {
-    const data = await getCheckoutLocations(await getRuntimeHost());
+    const host = await getRuntimeHost();
+    const data = await getCheckoutLocations(host);
     return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ message: "No pudimos cargar los países y estados. Vuelve a intentarlo." }, {
