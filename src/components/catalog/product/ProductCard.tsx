@@ -21,6 +21,7 @@ export const ProductCard: FC<{
 }> = ({ currency, price, storefrontPrice, imageUrl, product }) => {
   const displayedPrice = resolveProductPrice(storefrontPrice, price, currency);
   const showFromPrice = product.type === "configurable";
+  const productHref = `/product/${product.urlKey}`;
 
   return (
     <Grid.Item
@@ -28,7 +29,7 @@ export const ProductCard: FC<{
       className="animate-fadeIn gap-y-4.5 flex flex-col"
     >
       <div className="group relative overflow-hidden rounded-lg">
-        <Link href={`/product/${product.urlKey}`} aria-label={`Ver ${product.name}`}>
+        <Link href={productHref} aria-label={`Ver ${product.name}`}>
           <div className="aspect-[353/283] h-auto truncate rounded-lg">
             <NextImage
               alt={product?.name || "Imagen del producto"}
@@ -53,7 +54,9 @@ export const ProductCard: FC<{
 
       <div>
         <h3 className="mb-2.5 text-sm font-medium md:text-lg">
-          {product?.name}
+          {product.urlKey?.trim() && product.name ? (
+            <Link href={productHref} prefetch={false}>{product.name}</Link>
+          ) : product.name}
         </h3>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
