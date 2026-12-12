@@ -19,14 +19,14 @@ class RetryableLocationError extends Error {
 }
 
 /** Fixed backend destination and paths, bounded GET, canonical ingress Host; never a public host query/URL. */
-function readPublicLocations(host: string, locale: string, path: LocationPath): Promise<unknown> {
+function readPublicLocations(host: string, path: LocationPath): Promise<unknown> {
   const url = new URL(path, configuredOrigin("backend"));
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? httpsRequest : httpRequest;
     const networkFailure = () => reject(new RetryableLocationError());
     const request = transport(url, {
       method: "GET",
-      headers: { Host: host, Accept: "application/json", ...(locale && { "X-Locale": locale }) },
+      headers: { Host: host, Accept: "application/json" },
       signal: AbortSignal.timeout(5000),
     }, (response) => {
       if (response.statusCode && response.statusCode >= 500 && response.statusCode <= 599) {
@@ -64,19 +64,19 @@ function readPublicLocations(host: string, locale: string, path: LocationPath): 
   });
 }
 
-async function readLocationsWithRetry(host: string, locale: string, path: LocationPath): Promise<unknown> {
+async function readLocationsWithRetry(host: string, path: LocationPath): Promise<unknown> {
   try {
-    return await readPublicLocations(host, locale, path);
+    return await readPublicLocations(host, path);
   } catch (error) {
     if (!(error instanceof RetryableLocationError)) throw error;
-    return readPublicLocations(host, locale, path);
+    return readPublicLocations(host, path);
   }
 }
 
-async function loadLocationCatalog(host: string, locale: string): Promise<CheckoutLocations> {
+async function loadLocationCatalog(host: string): Promise<CheckoutLocations> {
   const [countries, states] = await Promise.all([
-    readLocationsWithRetry(host, locale, "/api/locations/countries"),
-    readLocationsWithRetry(host, locale, "/api/locations/states"),
+    readLocationsWithRetry(host, "/api/locations/countries"),
+    readLocationsWithRetry(host, "/api/locations/states"),
   ]);
   if (!isCanonicalCheckoutStatesPayload(states)) throw new Error("checkout-locations-unavailable");
   const result = parseCheckoutLocations(countries, states);
@@ -84,29 +84,28 @@ async function loadLocationCatalog(host: string, locale: string): Promise<Checko
   return result;
 }
 
-export async function getCheckoutLocations(host: string, requestedLocale?: string): Promise<CheckoutLocations> {
+export async function getCheckoutLocations(host: string): Promise<CheckoutLocations> {
   if (!host || canonicalExperienceHost(host) !== host) throw new Error("checkout-locations-unavailable");
-  const locale = requestedLocale?.trim().toLowerCase().replaceAll("_", "-") ?? "";
-  const language = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(locale) ? locale : "";
-  const cacheKey = `${host}|${language}`;
-  const cached = locationCatalogs.get(cacheKey);
+  const cached = locationCatalogs.get(host);
   if (cached && cached.expiresAt > Date.now()) return cached.catalog;
-  locationCatalogs.delete(cacheKey);
 
-  const pending = pendingCatalogs.get(cacheKey);
+  const pending = pendingCatalogs.get(host);
   if (pending) return pending;
 
-  const loading = loadLocationCatalog(host, language);
-  pendingCatalogs.set(cacheKey, loading);
-  try {
-    const catalog = await loading;
-    if (locationCatalogs.size >= MAX_CACHED_LOCATION_CATALOGS) {
-      const oldest = locationCatalogs.keys().next().value;
-      if (oldest !== undefined) locationCatalogs.delete(oldest);
-    }
-    locationCatalogs.set(cacheKey, { catalog, expiresAt: Date.now() + LOCATION_CACHE_TTL_MS });
-    return catalog;
-  } finally {
-    pendingCatalogs.delete(cacheKey);
-  }
+  const loading = loadLocationCatalog(host).then(
+    (catalog) => {
+      if (!locationCatalogs.has(host) && locationCatalogs.size >= MAX_CACHED_LOCATION_CATALOGS) {
+        const oldest = locationCatalogs.keys().next().value;
+        if (oldest !== undefined) locationCatalogs.delete(oldest);
+      }
+      locationCatalogs.set(host, { catalog, expiresAt: Date.now() + LOCATION_CACHE_TTL_MS });
+      return catalog;
+    },
+    (error: unknown) => {
+      if (cached) return cached.catalog;
+      throw error;
+    },
+  ).finally(() => { pendingCatalogs.delete(host); });
+  pendingCatalogs.set(host, loading);
+  return loading;
 }
