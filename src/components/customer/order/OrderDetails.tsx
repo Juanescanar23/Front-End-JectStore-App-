@@ -138,7 +138,7 @@ export default function OrderDetails(order: OrderDetailsProps) {
               </div>
             </header>
             <section className="relative border-t border-sf-border pt-5" aria-label="Envío">
-              <table className="w-full text-left text-sm text-sf-muted">
+              <table className="w-full border-separate border-spacing-[2px] text-left text-sm text-sf-muted">
                 <tbody>
                   {delivered && <DetailRow label="Entrega" value={delivered} />}
                   {shipments.map((shipment, index) => (
