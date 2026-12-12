@@ -94,7 +94,7 @@ export const GuestAddAdressForm: FC<{
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    const timeout = setTimeout(() => controller.abort(), 10000);
+    const timeout = setTimeout(() => controller.abort(), 15000);
     fetch("/api/checkout/locations", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("locations-unavailable");
@@ -641,7 +641,11 @@ export const GuestAddAdressForm: FC<{
       )}
 
       <div className="justify-self-end">
-        <ProceedToCheckout buttonName="Siguiente" pending={isSubmitting || isLoadingToSave || locationsLoading || locationsError} />
+        <ProceedToCheckout
+          buttonName="Siguiente"
+          pending={isSubmitting || isLoadingToSave || locationsLoading}
+          disabled={locationsError}
+        />
       </div>
     </form>
   );
