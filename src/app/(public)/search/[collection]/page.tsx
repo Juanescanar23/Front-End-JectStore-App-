@@ -18,9 +18,10 @@ import {
   GET_TREE_CATEGORIES,
   graphqlRequest,
 } from "@/graphql";
+import { GET_STOREFRONT_CATEGORY_METADATA } from "@/graphql/catelog/queries/Category";
 import { SortByFields } from "@utils/constants";
 import { CategoryDetail } from "@components/theme/search/CategoryDetail";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import FilterListSkeleton from "@components/common/skeleton/FilterSkeleton";
 import { TreeCategoriesResponse } from "@/types/theme/category-tree";
 import { MobileSearchBar } from "@components/layout/navbar/MobileSearch";
@@ -32,6 +33,14 @@ import {
 import { pickTranslationByLocale } from "@/utils/theme-translation";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
 import StorefrontVisit from "@/components/common/StorefrontVisit";
+import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
+import { storefrontMetadataText, storefrontPageMetadata } from "@/utils/server/storefront-seo";
+
+const getCategoryTree = cache(() => graphqlRequest<TreeCategoriesResponse>(
+  GET_TREE_CATEGORIES,
+  { getCategoryTree: true },
+  { tags: ["categories"], life: "hours" },
+));
 
 function CategoryFallback({
   title,
@@ -70,30 +79,25 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { collection: categorySlug } = await params;
 
-  try {
-    const treeData = await graphqlRequest<TreeCategoriesResponse>(
-      GET_TREE_CATEGORIES,
-      { getCategoryTree: true },
-      { tags: ["categories"], life: "hours" }
-    );
+  const path = `/search/${encodeURIComponent(categorySlug)}`;
+  const treeData = await graphqlRequest<TreeCategoriesResponse>(
+    GET_STOREFRONT_CATEGORY_METADATA,
+    { getCategoryTree: true },
+    { publicCatalog: true, tags: ["categories"], life: "hours" },
+  ).catch(() => getCategoryTree().catch((error: unknown) => {
+    logStorefrontReadFailure("HomeCategories", error);
+    return null;
+  }));
+  if (!treeData) return storefrontPageMetadata(path, { title: "Categoría", images: [] });
 
-    const categories = treeData?.homeCategories || [];
-    const categoryItem = findCategoryBySlug(categories, categorySlug);
+  const category = findCategoryBySlug(treeData.homeCategories || [], categorySlug);
+  if (!category) return notFound();
 
-    if (!categoryItem) return notFound();
-
-    return {
-      title: categoryItem.metaTitle || categoryItem.name,
-      description: categoryItem.description || `${categoryItem.name} productos`,
-    };
-  } catch (error) {
-    console.error("Unable to resolve category metadata:", error);
-
-    return {
-      title: `Categoría: ${categorySlug}`,
-      description: "Explora productos de esta categoría en JectStore.",
-    };
-  }
+  return storefrontPageMetadata(path, {
+    title: storefrontMetadataText(category.metaTitle) ?? storefrontMetadataText(category.name),
+    description: storefrontMetadataText(category.metaDescription) ?? storefrontMetadataText(category.description),
+    images: [category.bannerUrl, category.logoUrl],
+  });
 }
 
 export default async function CategoryPage({
@@ -112,11 +116,7 @@ export default async function CategoryPage({
 
   try {
     [treeData, filterOptionsData] = await Promise.all([
-      graphqlRequest<TreeCategoriesResponse>(
-        GET_TREE_CATEGORIES,
-        { getCategoryTree: true },
-        { tags: ["categories"], life: "hours" }
-      ),
+      getCategoryTree(),
       graphqlRequest<ProductFilterAttributeResponse>(
         GET_FILTER_OPTIONS,
         { categorySlug },

@@ -1,7 +1,7 @@
 import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import {
   ProductGallerySkeleton,
   ProductInfoSkeleton,
@@ -52,7 +52,7 @@ const pickPreferredImage = (image?: {
   image?.smallImageUrl ||
   null;
 
-const collectProductImageUrls = (product?: ProductNode | null): string[] => {
+export const collectProductImageUrls = (product?: ProductNode | null): string[] => {
   if (!product) return [];
 
   const uniqueImages = new Set<string>();
@@ -94,7 +94,7 @@ const collectProductImageUrls = (product?: ProductNode | null): string[] => {
   return Array.from(uniqueImages);
 };
 
-async function getSingleProduct(urlKey: string, preview: boolean) {
+export const getSingleProduct = cache(async (urlKey: string, preview: boolean) => {
   try {
     const input = buildStorefrontFilterInput({
       base: {
@@ -117,7 +117,7 @@ async function getSingleProduct(urlKey: string, preview: boolean) {
     logStorefrontReadFailure(preview ? "GetProductByUrlKey" : "GetPublicProductDetail", error);
     return null;
   }
-}
+});
 
 async function getLiveReviews(urlKey: string) {
   const input = buildStorefrontFilterInput({ base: { page: 1, limit: 1, url_key: urlKey } });
