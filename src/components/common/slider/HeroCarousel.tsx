@@ -24,7 +24,6 @@ export default function HeroCarousel({
     <>
       <div className="group relative overflow-hidden">
         <div
-          key={current}
           className="group relative h-full max-h-[738px] w-full overflow-hidden rounded-2xl"
           style={{ aspectRatio: "380/316" }}
         >
