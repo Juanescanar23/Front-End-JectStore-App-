@@ -12,11 +12,13 @@ export default function AddToCartButton({
   productType,
   productUrlKey,
   productId,
+  productName,
   isSaleable
 }: {
   productType?: string;
   productId: string;
   productUrlKey: string;
+  productName: string;
   isSaleable?: boolean | string | null;
 }) {
   const isSaleableValue =
@@ -46,7 +48,7 @@ export default function AddToCartButton({
   return productType !== "simple" ? (
     <Link
       aria-disabled="true"
-      aria-label={productUrlKey}
+      aria-label={productName ? `Ver opciones de compra de ${productName}` : "Ver opciones de compra"}
       rel="prefetch"
       prefetch={true}
       className={clsx(buttonClasses, {
@@ -60,7 +62,7 @@ export default function AddToCartButton({
   ) : (
     <button
       aria-disabled={isCartLoading || !isSaleableValue}
-      aria-label={productUrlKey}
+      aria-label={productName ? `Agregar ${productName} al carrito` : "Agregar al carrito"}
       className={clsx(buttonClasses, {
         "hover:opacity-90": isSaleableValue,
         [disabledClasses]: isCartLoading || !isSaleableValue,

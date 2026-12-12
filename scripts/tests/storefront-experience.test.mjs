@@ -1001,7 +1001,7 @@ test("seeded carousels repeat only the products that were actually shown in a pr
 });
 
 test("carousel preserves catalog salability through both actual product-card CTAs", async () => {
-  const products = [true, false, null, undefined].map((isSaleable, index) => ({
+  const products = [true, false, "0", "false", null, undefined].map((isSaleable, index) => ({
     id: String(index + 1), sku: `sku${index}`, name: `Product ${index}`, urlKey: `product-${index}`,
     price: "123.45", type: "simple", isSaleable,
   }));
@@ -1039,17 +1039,23 @@ test("carousel preserves catalog salability through both actual product-card CTA
     return { ...node, props: { ...node.props, children: expand(node.props?.children) } };
   };
   const rendered = await carousel({ options: { title: "Products", filters: {} }, layout: "grid", currency: "COP" });
-  assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, null, undefined]);
-  const buttons = nodes(expand(rendered), "button");
-  assert.equal(buttons.length, 8, "Desktop and mobile both retain their existing CTA");
+  assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, "0", "false", null, undefined]);
+  const cards = nodes(expand(rendered), "GridItem");
+  assert.equal(cards.length, products.length);
   for (const [index, product] of products.entries()) {
-    for (const button of buttons.slice(index * 2, index * 2 + 2)) {
+    const card = cards[index];
+    const buttons = nodes(card, "button");
+    const explicitlyOutOfStock = [false, "0", "false"].includes(product.isSaleable);
+    assert.equal(buttons.length, explicitlyOutOfStock ? 0 : 2);
+    assert.equal(nodes(card, "Link")[0].props.href, `/product/${product.urlKey}`);
+    for (const button of buttons) {
+      assert.equal(button.props["aria-label"], `Agregar ${product.name} al carrito`);
       assert.equal(button.props["aria-disabled"], product.isSaleable !== true);
       button.props.onClick();
     }
   }
   assert.deepEqual(added, [{ productId: "1", quantity: 1, token: undefined }, { productId: "1", quantity: 1, token: undefined }]);
-  assert.equal(warnings.length, 6, "Unavailable or unknown catalog state never dispatches an add-to-cart action");
+  assert.equal(warnings.length, 4, "Unknown catalog state never dispatches an add-to-cart action");
 });
 
 function frameClock() {
