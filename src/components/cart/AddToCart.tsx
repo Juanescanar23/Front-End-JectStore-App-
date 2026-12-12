@@ -266,7 +266,7 @@ export function AddToCart({
               <p className="max-w-xl text-sm leading-6 text-neutral-600">
                 {whatsappUrl
                   ? "Esta tienda recibe pedidos directamente por WhatsApp."
-                  : "Los pedidos de esta tienda se gestionan fuera del checkout en línea."}
+                  : "Las compras en línea no están disponibles en esta tienda."}
               </p>
             </>
           )}
