@@ -82,8 +82,7 @@ export default function CartPage() {
             Tu carrito está vacío
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-neutral-600 sm:text-base">
-            Agrega productos para continuar con tu compra. Cuando tengas todo
-            listo, aquí verás el resumen completo antes del checkout.
+            Agrega productos para continuar con tu compra. Aquí verás el resumen antes de pagar.
           </p>
           <Link
             href="/"
@@ -194,8 +193,7 @@ export default function CartPage() {
             </p>
             <h2 className="mt-3 text-2xl font-semibold">Todo listo para pagar</h2>
             <p className="mt-2 text-sm leading-6 text-white/70">
-              Continúa al checkout y retoma automáticamente el paso que ya
-              tengas avanzado.
+              Sigue donde ibas: tu compra guarda lo que ya llenaste.
             </p>
 
             <div className="mt-8 space-y-4 text-sm text-white/70">
@@ -245,12 +243,11 @@ export default function CartPage() {
               href={checkoutUrl}
               className="mt-8 block w-full cursor-pointer rounded-full bg-white px-4 py-3 text-center text-sm font-semibold text-neutral-950 transition hover:bg-neutral-100"
             >
-              Continuar al checkout
+              Continuar con la compra
             </a>
 
             <p className="mt-4 text-xs leading-5 text-white/60">
-              Tu progreso se mantiene cuando pases al checkout, así que puedes
-              completar la compra sin volver a cargar el carrito.
+              Puedes terminar tu compra sin volver a armar el carrito.
             </p>
           </div>
         </aside>

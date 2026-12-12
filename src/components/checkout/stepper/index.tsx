@@ -166,7 +166,7 @@ export default function Stepper(
           <div className="flex flex-col gap-2 sm:gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-sf-muted">
-                Checkout
+                Carrito
               </p>
               <h1 className="mt-2 text-2xl font-semibold text-sf-content sm:text-3xl">
                 Finaliza tu compra
