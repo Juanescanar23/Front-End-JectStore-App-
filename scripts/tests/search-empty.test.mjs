@@ -6,9 +6,25 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../../src/app/(public)/search/page.tsx", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+function compile(relative) {
+  const source = readFileSync(new URL(relative, import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  });
+  return (dependencies) => {
+    const exports = {};
+    new Function("exports", "require", outputText)(exports, (name) => dependencies[name] ?? {});
+    return exports.default;
+  };
+}
+
+const searchPage = compile("../../src/app/(public)/search/page.tsx");
+const NotFound = compile("../../src/components/theme/search/not-found.tsx")({
+  "react/jsx-runtime": jsxRuntime,
+  "@components/common/icons/NotFoundIcon": () => React.createElement("span", { "data-qa-oops": true }),
+  "@components/common/button/EventButton": {
+    EventButton: ({ redirect, buttonName }) => React.createElement("a", { href: redirect }, buttonName),
+  },
 });
 
 async function renderSearch(params, products) {
@@ -24,8 +40,7 @@ async function renderSearch(params, products) {
     "@components/layout/navbar/MobileSearch": { MobileSearchBar: empty },
     "@/components/common/StorefrontVisit": empty,
     "@/utils/server/storefront-read-log": { logStorefrontReadFailure: empty },
-    "@/utils/type-guards": { isArray: (value) => Array.isArray(value) && value.length > 0 },
-    "@/components/theme/search/not-found": empty,
+    "@/components/theme/search/not-found": NotFound,
     "@/utils/constants": { SortByFields: [] },
     "@/utils/storefront-filters": {
       buildStorefrontFilterInput: ({ base }) => base,
@@ -38,24 +53,33 @@ async function renderSearch(params, products) {
       },
     },
   };
-  const exports = {};
-  new Function("exports", "require", outputText)(exports, (name) => dependencies[name] ?? {});
-  return renderToStaticMarkup(await exports.default({ searchParams: Promise.resolve(params) }));
+  return renderToStaticMarkup(await searchPage(dependencies)({ searchParams: Promise.resolve(params) }));
 }
 
-test("an empty catalog shows the existing status box and a home link without sort controls", async () => {
+test("an empty catalog shows its title in the original empty state", async () => {
   const html = await renderSearch({}, { data: [], paginatorInfo: { total: 0 } });
-  assert.match(html, /Aún no hay productos disponibles/);
+  assert.match(html, />¡Ups! Aún no hay productos<\/h1>/);
+  assert.match(html, /<p class="text-black\/60 dark:text-white"><\/p>/);
+  assert.match(html, /data-qa-oops/);
   assert.match(html, /href="\/">Volver al inicio/);
-  assert.doesNotMatch(html, /Ordenar por|data-grid/);
+  assert.match(html, /Ordenar por/);
+  assert.doesNotMatch(html, /data-grid/);
 });
 
-test("an unmatched term has its own message and can be cleared", async () => {
+test("an unmatched term keeps the illustration, sort controls and original home link", async () => {
   const html = await renderSearch({ q: "QA <sin resultado>" }, { data: [], paginatorInfo: { total: 0 } });
-  assert.match(html, /No encontramos productos/);
-  assert.match(html, /QA &lt;sin resultado&gt;/);
-  assert.match(html, /href="\/search">Ver todos los productos/);
-  assert.doesNotMatch(html, /Ordenar por|data-grid/);
+  assert.match(html, /class="my-12 px-4 flex flex-col flex-wrap items-center justify-center gap-y-4"/);
+  assert.match(html, /data-qa-oops/);
+  assert.match(html, />¡Ups! No encontramos productos<\/h1>/);
+  assert.match(html, />No hay productos que coincidan con: QA &lt;sin resultado&gt;<\/p>/);
+  assert.match(html, /href="\/">Volver al inicio/);
+  assert.match(html, /Ordenar por/);
+  assert.doesNotMatch(html, /data-grid/);
+});
+
+test("the empty-state component retains its category title by default", () => {
+  const html = renderToStaticMarkup(React.createElement(NotFound));
+  assert.match(html, />¡Ups! No hay productos disponibles en esta categoría<\/h1>/);
 });
 
 test("a failed or incomplete catalog response shows the load error", async () => {
@@ -66,9 +90,11 @@ test("a failed or incomplete catalog response shows the load error", async () =>
   }
 });
 
-test("a stale page links back to page one with the search intact", async () => {
+test("a stale page retains its explanation in the original empty state", async () => {
   const html = await renderSearch({ q: "QA café", page: "5" }, { data: [], paginatorInfo: { total: 1 } });
-  assert.match(html, /href="\/search\?q=QA\+caf%C3%A9">Ver resultados/);
+  assert.match(html, />No hay productos en esta página<\/h1>/);
+  assert.match(html, /data-qa-oops/);
+  assert.match(html, /href="\/">Volver al inicio/);
 });
 
 test("searches with matches still show the catalog controls and grid", async () => {

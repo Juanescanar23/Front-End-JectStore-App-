@@ -1,6 +1,7 @@
 import dynamicImport from "next/dynamic";
 import Link from "next/link";
 import Grid from "@/components/theme/ui/grid/Grid";
+import NotFound from "@/components/theme/search/not-found";
 import { GET_PRODUCTS, graphqlRequest } from "@/graphql";
 import { generateMetadataForPage } from "@/utils/helper";
 import SortOrder from "@/components/theme/filters/SortOrder";
@@ -54,13 +55,9 @@ export async function generateMetadata({
 function SearchFallback({
   title,
   description,
-  href = "/",
-  action = "Volver al inicio",
 }: {
   title: string;
   description: string;
-  href?: string;
-  action?: string;
 }) {
   return (
     <section className="mx-auto max-w-5xl px-4 pb-16 pt-8 sm:px-6 lg:px-8 lg:pb-24 lg:pt-14">
@@ -75,10 +72,10 @@ function SearchFallback({
           {description}
         </p>
         <Link
-          href={href}
+          href="/"
           className="mt-8 inline-flex items-center justify-center rounded-full bg-neutral-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
         >
-          {action}
+          Volver al inicio
         </Link>
       </div>
     </section>
@@ -140,35 +137,6 @@ export default async function SearchPage({
   const pageInfo = data.products.paginatorInfo;
   const totalCount = pageInfo?.total ?? products.length;
 
-  if (!products.length) {
-    return (
-      <>
-        <StorefrontVisit pageType="search" term={searchValue} results={totalCount} />
-        <MobileSearchBar />
-        {totalCount > 0 ? (
-          <SearchFallback
-            title="No hay productos en esta página"
-            description="Vuelve a la primera página para ver los resultados."
-            href={searchValue ? `/search?${new URLSearchParams({ q: searchValue })}` : "/search"}
-            action="Ver resultados"
-          />
-        ) : searchValue ? (
-          <SearchFallback
-            title="No encontramos productos"
-            description={`Tu búsqueda de “${searchValue}” no tuvo resultados. Prueba con otra palabra.`}
-            href="/search"
-            action="Ver todos los productos"
-          />
-        ) : (
-          <SearchFallback
-            title="Aún no hay productos disponibles"
-            description="Vuelve más adelante para conocer los productos de esta tienda."
-          />
-        )}
-      </>
-    );
-  }
-
   return (
     <>
       <StorefrontVisit pageType="search" term={typeof searchValue === "string" ? searchValue : undefined} results={totalCount} />
@@ -188,11 +156,24 @@ export default async function SearchPage({
         <SortOrder sortOrders={SortByFields} title="Ordenar por" />
       </div>
 
-      <Grid className="grid grid-flow-row grid-cols-2 gap-5 md:gap-11.5 w-full max-w-screen-2xl mx-auto md:grid-cols-3 lg:grid-cols-4 px-4 xss:px-7.5">
-        <ProductGridItems products={products} />
-      </Grid>
+      {products.length ? (
+        <Grid
+          className="grid grid-flow-row grid-cols-2 gap-5 md:gap-11.5 w-full max-w-screen-2xl mx-auto md:grid-cols-3 lg:grid-cols-4 px-4 xss:px-7.5"
+        >
+          <ProductGridItems products={products} />
+        </Grid>
+      ) : totalCount > 0 ? (
+        <NotFound title="No hay productos en esta página" msg="Vuelve a la primera página para ver los resultados." />
+      ) : searchValue ? (
+        <NotFound
+          title="¡Ups! No encontramos productos"
+          msg={`No hay productos que coincidan con: ${searchValue}`}
+        />
+      ) : (
+        <NotFound title="¡Ups! Aún no hay productos" />
+      )}
 
-      {totalCount > itemsPerPage && (
+      {products.length > 0 && totalCount > itemsPerPage && (
         <nav
           aria-label="Paginación de productos"
           className="my-10 block items-center sm:flex"
