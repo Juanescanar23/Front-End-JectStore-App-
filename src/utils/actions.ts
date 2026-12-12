@@ -53,9 +53,16 @@ export async function createUser(formData: RegisterInputs) {
 
 export async function recoverPassword(formData: {
   email: string;
-}): Promise<RecoverPasswordFormState> {
+}, neutralResponse = false): Promise<RecoverPasswordFormState> {
 
   const result = await recoverUserLogin({ email: String(formData.email ?? "").trim() }) as any;
+
+  if (neutralResponse) {
+    if (result instanceof Error) {
+      return { errors: { apiRes: { status: false, msg: "Algo salió mal. Intenta más tarde." } } };
+    }
+    return { success: { status: true, msg: "Si el correo tiene una cuenta, te enviamos un enlace para cambiar la contraseña." } };
+  }
 
   if (isObject(result?.error)) {
     const error = result.error as Record<string, unknown>;

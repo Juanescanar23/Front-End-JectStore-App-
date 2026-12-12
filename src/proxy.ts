@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { legalPageAlias, legalPageDestination } from "@/utils/cms-links";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
+import { CUSTOMER_LINK_CONTEXT_HEADER, ORDER_LINK_PATH, PASSWORD_LINK_PATH, orderLoginDestination, storefrontCustomerLinksEnabled } from "@/utils/customer-links";
 import { decodeTenantSession } from "@/utils/tenant-session";
 import { EXPERIENCE_CONTEXT_HEADER, isAnonymousStorefrontRead, publicStorefrontRead, retainExperience } from "@/lib/storefront-experience/request-context";
 import { closedStorefrontResponse } from "@/lib/storefront-experience/closed";
@@ -170,7 +171,8 @@ export async function proxy(request: NextRequest) {
       forwarded.set("x-jectstore-experience-revision", String(experience.published_revision_id ?? 0));
       // The receipt for orders handed off by Next is always rendered here.
       const stagedCheckout = experience.engine === "visual" && usesNextCheckoutForStagingQa(host);
-      const useNative = contactPath || (experience.engine === "visual" && !stagedCheckout && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
+      const classicLinkPath = [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
+      const useNative = contactPath || (experience.engine === "visual" && (!stagedCheckout || classicLinkPath) && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
       if (useNative) {
         // Native published previews keep the authenticated panel's fetch
         // marker after removing all incoming internal headers.
@@ -203,10 +205,29 @@ export async function proxy(request: NextRequest) {
       if (sample && !stagedCheckout) markRendererStart(sample);
     }
 
+    const privateCustomerPath = pathname === PASSWORD_LINK_PATH || pathname.startsWith(ORDER_LINK_PATH + "/");
+    const customerResponse = storefrontCustomerLinksEnabled() && privateCustomerPath
+      ? await (await import("@/utils/server/customer-link-proxy")).prepareCustomerLink(request, host, forwarded)
+      : undefined;
+    if (customerResponse) {
+      for (const cookie of response?.cookies.getAll() || []) customerResponse.cookies.set(cookie);
+      return customerResponse;
+    }
+    // NextResponse snapshots request overrides at construction.
+    if (response && forwarded.has(CUSTOMER_LINK_CONTEXT_HEADER)) {
+      const next = NextResponse.next({ request: { headers: forwarded } });
+      for (const cookie of response.cookies.getAll()) next.cookies.set(cookie);
+      next.headers.set("Cache-Control", "private, no-store");
+      return next;
+    }
+
     if (["/customer/login", "/customer/register"].includes(pathname)) {
       const token = process.env.NEXTAUTH_SECRET ? await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET, decode: (params) => decodeTenantSession(params, host) }) : null;
       if (token) {
-        const redirect = NextResponse.redirect(new URL("/", request.url));
+        const destination = pathname === "/customer/login" && storefrontCustomerLinksEnabled()
+          ? orderLoginDestination(request.nextUrl.searchParams.get("returnTo"))
+          : "/";
+        const redirect = NextResponse.redirect(new URL(destination, request.url));
         for (const cookie of response?.cookies.getAll() || []) redirect.cookies.set(cookie);
         return redirect;
       }

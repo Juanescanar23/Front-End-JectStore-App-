@@ -203,7 +203,7 @@ function loginHandler(scope) {
   return new Function(...Object.keys(scope), output)(...Object.values(scope));
 }
 
-function loginHarness({ guest = true, withCart = true, response = success, failure = null, loginOk = true } = {}) {
+function loginHarness({ guest = true, withCart = true, response = success, failure = null, loginOk = true, destination = "/" } = {}) {
   const { encodeJWT, decodeJWT } = load("src/utils/jwt-cookie.ts");
   const jar = cookieJar(withCart ? { guest_cart_id: "17", guest_cart_token: encodeJWT({ sessionToken: guestCartToken, cartId: 17, isGuest: true }), is_guest: String(guest) } : {});
   const cookieApi = load("src/utils/getCartToken.ts", { "@/utils/constants": constants, "@/utils/jwt-cookie": { decodeJWT } }, { document: jar.document });
@@ -212,6 +212,7 @@ function loginHarness({ guest = true, withCart = true, response = success, failu
   let signedIn = false;
   const handler = loginHandler({
     ...constants,
+    destination,
     getCookie: cookieApi.getCookie,
     getCartToken: () => { assert.equal(signedIn, false, "Guest proof must be captured before signIn can change auth state"); events.push("proof"); return cookieApi.getCartToken(); },
     signIn: async () => { events.push("sign-in"); signedIn = true; return { ok: loginOk }; },
@@ -271,4 +272,11 @@ test("actual login never adopts an unsigned ID, merges a customer cart, or chang
   assert.deepEqual(denied.hook.requests, []);
   assert.deepEqual(denied.jar.writes, []);
   assert.deepEqual(denied.navigation, []);
+});
+
+test("login preserves the validated order destination after authentication", async () => {
+  const destination = "/customer/account/orders/view/1043";
+  const h = loginHarness({ withCart: false, destination });
+  await h.handler({ username: "qa@example.test", password: "synthetic-only" });
+  assert.deepEqual(h.navigation, [destination]);
 });

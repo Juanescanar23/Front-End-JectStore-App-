@@ -24,7 +24,7 @@ type LoginFormInputs = {
   password: string;
 };
 
-export default function LoginForm() {
+export default function LoginForm({ destination = "/" }: { destination?: string } = {}) {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { showToast } = useCustomToast();
@@ -51,7 +51,7 @@ export default function LoginForm() {
       const result = await signIn("credentials", {
         redirect: false,
         ...data,
-        callbackUrl: "/",
+        callbackUrl: destination,
       });
 
       if (!result?.ok) {
@@ -88,7 +88,7 @@ export default function LoginForm() {
         setCookie(IS_GUEST, "false");
       }
       setTimeout(() => {
-        router.push("/");
+        router.push(destination);
         router.refresh();
       }, 100);
 

@@ -150,6 +150,8 @@ export async function bagistoFetch<T>({
 
 export async function bagistoFetchNoSession<T>({
   query,
+  operationName,
+  requestContext,
   tags: _tags,
   variables,
   headers,
@@ -157,6 +159,8 @@ export async function bagistoFetchNoSession<T>({
   revalidate: _revalidate = 60,
 }: {
   query: string;
+  operationName?: string;
+  requestContext?: Headers;
   tags?: string[];
   variables?: ExtractVariables<T>;
   headers?: HeadersInit | Record<string, string>;
@@ -165,10 +169,10 @@ export async function bagistoFetchNoSession<T>({
   revalidate?: number,
 }): Promise<{ status: number; body: T } | never> {
   try {
-    const headerStore = await optionalRequestHeaders();
+    const headerStore = requestContext ?? await optionalRequestHeaders();
     const endpoint = resolveGraphqlUrl(headerStore);
     const send = clientContextFetch(endpoint, headerStore);
-    const localeCode = headerStore ? await getStorefrontLocaleCode() : undefined;
+    const localeCode = requestContext ? requestContext.get("x-locale") : headerStore ? await getStorefrontLocaleCode() : undefined;
     const tenantHeaders = buildTenantForwardHeaders(headerStore ? requestHost(headerStore) : "");
 
     const result = await send(endpoint, {
@@ -182,6 +186,7 @@ export async function bagistoFetchNoSession<T>({
       },
       body: JSON.stringify({
         ...(query && { query }),
+        ...(operationName && { operationName }),
         ...(variables && { variables }),
       }),
     });

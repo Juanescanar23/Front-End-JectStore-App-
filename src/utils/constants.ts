@@ -141,6 +141,15 @@ export const configHeader = [
       },
     ],
   },
+  // Email links carry private credentials before their same-store redirect.
+  ...["/customer/reset-password/:path*", "/customer/account/orders/view/:path*"].map((source) => ({
+    source,
+    headers: [
+      { key: "Cache-Control", value: "private, no-store" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+    ],
+  })),
   // Next.js static assets - long cache with immutable
   {
     source: "/_next/static/:path*",

@@ -1285,3 +1285,100 @@ test("staging checkout override accepts only one registered style of QA hostname
   process.env.STOREFRONT_STAGING_QA_NEXT_HOST = qa;
   assert.equal(runtime.usesNextCheckoutForStagingQa(qa), false);
 });
+
+test("Storefront email links only return to a local numeric order route", () => {
+  const { orderLoginDestination, ORDER_LINK_PATH, storefrontCustomerLinksEnabled } = loadSource("src/utils/customer-links");
+  assert.equal(orderLoginDestination(`${ORDER_LINK_PATH}/1043`), `${ORDER_LINK_PATH}/1043`);
+  for (const value of [
+    null, "//outside.example/path", "/\\outside.example", `${ORDER_LINK_PATH}/../../checkout`,
+    `${ORDER_LINK_PATH}/1?token=redacted`, `${ORDER_LINK_PATH}/2147483648`, `${ORDER_LINK_PATH}/0`,
+  ]) assert.equal(orderLoginDestination(value), "/");
+  assert.equal(typeof storefrontCustomerLinksEnabled(), "boolean");
+});
+
+test("Storefront email links keep guest and customer order operations distinct", async () => {
+  const calls = [];
+  const api = loadSource("src/utils/server/customer-links", {
+    "@/utils/bagisto": {
+      bagistoFetchNoSession: async (call) => {
+        calls.push(call);
+        const field = call.operationName[0].toLowerCase() + call.operationName.slice(1);
+        return { body: { data: { [field]: null } } };
+      },
+    },
+  });
+  await api.readGuestOrder(1043, "QA signed reference");
+  await api.readCustomerOrder(1043, "QA buyer session");
+  const [guest, customer] = calls;
+  assert.equal(guest.operationName, "ReadStorefrontGuestOrder");
+  assert.deepEqual(Object.keys(guest.variables).sort(), ["id", "token"]);
+  assert.match(guest.query, /shippingAddress \{ address city \}/);
+  assert.equal(guest.headers, undefined);
+  assert.equal(customer.operationName, "ReadStorefrontCustomerOrder");
+  assert.deepEqual(customer.variables, { id: 1043 });
+  assert.match(customer.query, /shippingAddress \{ firstName lastName address city state \}/);
+  assert.equal(customer.headers.Authorization, "Bearer QA buyer session");
+  assert.ok(calls.every((call) => call.cache === "no-store"));
+});
+
+test("Storefront email links discard private address fields for signed orders and hide absent fulfillment data", () => {
+  const { presentOrder } = loadSource("src/components/customer/order/order-presentation");
+  const order = {
+    number: "1043",
+    stage: "EN_REPARTO",
+    deliveredAt: null,
+    customerFirstName: null,
+    currencyCode: "COP",
+    subtotal: "119000",
+    shippingAmount: "0",
+    total: "119000",
+    paymentMethod: "cashondelivery",
+    paymentStatus: "POR_COBRAR",
+    shipments: [{ shippedAt: "2026-11-20T12:15:00-05:00", outForDeliveryAt: null, trackingUrl: "http://example.test" }],
+    shippingAddress: { firstName: "QA", lastName: "QA apellido", address: "QA dirección", city: "Medellín", state: "Antioquia" },
+    items: [],
+  };
+  const guest = presentOrder(order, true);
+  assert.equal(guest.address, "QA dirección, Medellín");
+  assert.equal(guest.title, "Tu pedido va en camino");
+  assert.equal(guest.shipments[0].outForDelivery, undefined);
+  assert.equal(guest.shipments[0].trackingUrl, undefined);
+  assert.equal(guest.paymentStatus, "Pagas al recibir");
+  const customer = presentOrder(order, false);
+  assert.equal(customer.address, "QA QA apellido, QA dirección, Medellín, Antioquia");
+});
+
+test("Storefront email links bind a password form to the proof it was rendered for", () => {
+  const { passwordLinkBinding } = loadSource("src/utils/server/customer-links", { "@/utils/bagisto": {} });
+  const proof = { token: "QA first activation reference", email: "qa@example.test" };
+  assert.equal(passwordLinkBinding(proof), passwordLinkBinding({ ...proof }));
+  assert.notEqual(passwordLinkBinding(proof), passwordLinkBinding({ ...proof, email: "qa-other@example.test" }));
+  assert.notEqual(passwordLinkBinding(proof), passwordLinkBinding({ ...proof, token: "QA second activation reference" }));
+});
+
+test("Storefront email links scrub signed order URLs and preserve the upstream limit", async (t) => {
+  env(t, { STOREFRONT_CUSTOMER_LINKS_ENABLED: "true" });
+  const { NextRequest } = require("next/server");
+  const httpErrors = loadSource("src/utils/server/storefront-http-error");
+  const { prepareCustomerLink } = loadSource("src/utils/server/customer-link-proxy", {
+    "./customer-links": {
+      readGuestOrder: async () => { throw new httpErrors.StorefrontRateLimited("37"); },
+    },
+    "@/utils/server/storefront-http-error": httpErrors,
+  });
+  const path = "/customer/account/orders/view/1043";
+  const opening = await prepareCustomerLink(
+    new NextRequest(`https://tenant.test${path}?token=qa-proof`), "tenant.test", new Headers(),
+  );
+  assert.equal(new URL(opening.headers.get("location")).search, "");
+  assert.match(opening.headers.get("set-cookie"), /Path=\/customer\/account\/orders\/view\/1043; Secure; HttpOnly; SameSite=lax/i);
+  assert.equal(opening.headers.get("referrer-policy"), "no-referrer");
+
+  const limited = await prepareCustomerLink(
+    new NextRequest(`https://tenant.test${path}`, { headers: { cookie: "storefront_order_link=qa-proof" } }),
+    "tenant.test", new Headers(),
+  );
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "37");
+  assert.equal(limited.headers.get("cache-control"), "private, no-store");
+});

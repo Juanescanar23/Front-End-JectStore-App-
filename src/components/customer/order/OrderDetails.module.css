@@ -1,0 +1,12 @@
+@font-face {
+  font-family: "Outfit Storefront Order";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/storefront-closed/outfit-latin-wght-normal.woff2") format("woff2");
+}
+
+.order {
+  --font-outfit: "Outfit Storefront Order", "Outfit Fallback", sans-serif;
+  font-family: var(--font-outfit);
+}
