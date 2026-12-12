@@ -86,7 +86,7 @@ export default async function Navbar({
                       <Link
                         className="relative block truncate text-neutral-500 before:absolute before:bottom-0 before:left-0 before:h-px before:w-0 before:bg-current before:transition-all before:duration-300 before:content-[''] hover:text-black hover:before:w-full dark:text-neutral-400 dark:hover:text-neutral-300"
                         href={item.href ?? (item.slug ? `/search/${item.slug}` : "/search")}
-                        prefetch={true}
+                        prefetch={false}
                         aria-label={`Ver productos de ${item.name}`}
                         title={item.name}
                       >

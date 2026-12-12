@@ -47,8 +47,7 @@ export default function AddToCartButton({
     <Link
       aria-disabled="true"
       aria-label={productUrlKey}
-      rel="prefetch"
-      prefetch={true}
+      prefetch={false}
       className={clsx(buttonClasses, {
         "hover:opacity-90": true,
       })}
