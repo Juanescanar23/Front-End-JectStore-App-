@@ -952,7 +952,7 @@ async function createOrderWithCheckoutGraphql(
       ok: false,
       status: 422,
       data: null,
-      message: "No hay método de pago COD disponible en checkout.",
+      message: "El pago contra entrega no está disponible para este pedido.",
     };
   }
 
