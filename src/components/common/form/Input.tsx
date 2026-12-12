@@ -24,6 +24,8 @@ const sizeClasses = {
   lg: "text-lg px-4 py-3",
 };
 
+const errorTextClass = "text-red-600 dark:text-red-500";
+
 const roundedClasses = {
   sm: "rounded-sm",
   md: "rounded-md",
@@ -72,7 +74,7 @@ const InputText = forwardRef<HTMLInputElement, InputTextProps>(
             )}
             htmlFor={id}
           >
-            {label} {showAsterisk && <span className="text-red-500">*</span>}
+            {label} {showAsterisk && <span className={errorTextClass}>*</span>}
           </label>
         )}
         <div className="relative">
@@ -101,7 +103,7 @@ const InputText = forwardRef<HTMLInputElement, InputTextProps>(
             aria-describedby={describedBy}
           />
           {hasError && (
-            <ul id={errorId} role="alert" className={clsx("absolute -bottom-8 py-2 text-sm", surface ? "text-sf-error" : "text-red-500")}>
+            <ul id={errorId} role="alert" className={clsx("absolute -bottom-8 py-2 text-sm", errorTextClass)}>
               {isArray(errorMsg) ? (
                 (errorMsg as string[]).map((msg, index) => (
                   <li key={index} className="flex items-center gap-1">
