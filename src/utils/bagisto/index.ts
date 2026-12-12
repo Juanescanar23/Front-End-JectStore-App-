@@ -1,7 +1,7 @@
 import { cookies, headers as nextHeaders } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { backgroundGraphqlEndpoint, clientContextFetch, clientContextHost, optionalRequestHeaders, StorefrontConnectionUnavailable } from "@/utils/server/client-context";
-import { assertStorefrontHttpResponse, StorefrontRateLimited } from "@/utils/server/storefront-http-error";
+import { assertStorefrontHttpResponse, StorefrontOperationRejected, StorefrontRateLimited } from "@/utils/server/storefront-http-error";
 import {
   BagistoCreateUserOperation,
   BagistoProductInfo,
@@ -150,6 +150,9 @@ export async function bagistoFetch<T>({
 
 export async function bagistoFetchNoSession<T>({
   query,
+  operationName,
+  requestContext,
+  recognizeOperationRejection = false,
   tags: _tags,
   variables,
   headers,
@@ -157,6 +160,9 @@ export async function bagistoFetchNoSession<T>({
   revalidate: _revalidate = 60,
 }: {
   query: string;
+  operationName?: string;
+  requestContext?: Headers;
+  recognizeOperationRejection?: boolean;
   tags?: string[];
   variables?: ExtractVariables<T>;
   headers?: HeadersInit | Record<string, string>;
@@ -165,10 +171,10 @@ export async function bagistoFetchNoSession<T>({
   revalidate?: number,
 }): Promise<{ status: number; body: T } | never> {
   try {
-    const headerStore = await optionalRequestHeaders();
+    const headerStore = requestContext ?? await optionalRequestHeaders();
     const endpoint = resolveGraphqlUrl(headerStore);
     const send = clientContextFetch(endpoint, headerStore);
-    const localeCode = headerStore ? await getStorefrontLocaleCode() : undefined;
+    const localeCode = requestContext ? requestContext.get("x-locale") : headerStore ? await getStorefrontLocaleCode() : undefined;
     const tenantHeaders = buildTenantForwardHeaders(headerStore ? requestHost(headerStore) : "");
 
     const result = await send(endpoint, {
@@ -182,23 +188,26 @@ export async function bagistoFetchNoSession<T>({
       },
       body: JSON.stringify({
         ...(query && { query }),
+        ...(operationName && { operationName }),
         ...(variables && { variables }),
       }),
     });
 
+    if (recognizeOperationRejection && result.status === 403) throw new StorefrontOperationRejected();
     assertStorefrontHttpResponse(result);
     const body = await result.json();
 
-    if (body.errors) {
-      throw body.errors[0];
+    if (Array.isArray(body.errors) && body.errors.length > 0 && recognizeOperationRejection) {
+      throw new StorefrontOperationRejected();
     }
+    if (body.errors) throw body.errors[0];
 
     return {
       status: result.status,
       body,
     };
   } catch (e) {
-    if (e instanceof StorefrontConnectionUnavailable || e instanceof StorefrontRateLimited) throw e;
+    if (e instanceof StorefrontConnectionUnavailable || e instanceof StorefrontRateLimited || e instanceof StorefrontOperationRejected) throw e;
     throw { error: e, query };
   }
 }

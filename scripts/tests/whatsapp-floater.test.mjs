@@ -17,7 +17,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 
 test("the floating button follows visible product actions across streaming and layout changes", () => {
-  const pathname = "/product/taza";
+  let pathname = "/product/taza";
   const streamed = { getClientRects: () => [] };
   const hydrated = { getClientRects: () => [{}] };
   const replacement = { getClientRects: () => [{}] };
@@ -43,7 +43,11 @@ test("the floating button follows visible product actions across streaming and l
       useEffect: (effect) => { cleanup = effect(); },
     },
     "next/navigation": { usePathname: () => pathname },
-    "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
+    "react/jsx-runtime": { jsx: (element) => element, jsxs: (element) => element },
+    "@/utils/customer-links": {
+      ORDER_LINK_PATH: "/customer/account/orders/view",
+      PASSWORD_LINK_PATH: "/customer/reset-password",
+    },
   };
   const fixtureModule = { exports: {} };
   vm.runInNewContext(compiled, {
@@ -99,4 +103,10 @@ test("the floating button follows visible product actions across streaming and l
   assert.equal(mutationDisconnected, true);
   assert.equal(sizeDisconnected, true);
   assert.equal(observers[2].disconnected, true);
+
+  pathname = "/customer/account/orders/view/1043";
+  assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), null);
+  assert.equal(fixtureModule.exports.default({ href: "https://wa.me" }), "a");
+  pathname = "/customer/reset-password";
+  assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), null);
 });

@@ -17,7 +17,7 @@ type ForgetPasswordInputs = {
   email: string;
 };
 
-export default function ForgetPasswordForm() {
+export default function ForgetPasswordForm({ expired = false }: { expired?: boolean }) {
   const { showToast } = useCustomToast();
   const [loading, setLoading] = useState(false);
 
@@ -42,9 +42,8 @@ export default function ForgetPasswordForm() {
     try {
       const result = await recoverPassword({
         email: data?.email,
-      });
+      }, expired);
 
-      // Show success/error API response
       if (result.success) {
         showToast(result.success.msg, "success");
       } else if (result.errors?.apiRes) {
@@ -72,11 +71,12 @@ export default function ForgetPasswordForm() {
       <div className="flex w-full flex-col gap-y-4 lg:max-w-[583px] lg:gap-y-12">
         <div className="font-outfit">
           <h2 className="py-1 text-2xl font-semibold sm:text-4xl">
-            Recuperar contraseña
+            {expired ? "Este enlace ya no sirve" : "Recuperar contraseña"}
           </h2>
           <p className="mt-2 text-base md:text-lg font-normal text-black/60 dark:text-neutral-400">
-            Si olvidaste tu contraseña, recupérala ingresando tu correo
-            electrónico.
+            {expired
+              ? "Venció o ya se usó. Escribe tu correo y te enviamos uno nuevo."
+              : "Si olvidaste tu contraseña, recupérala ingresando tu correo electrónico."}
           </p>
         </div>
 
@@ -106,7 +106,7 @@ export default function ForgetPasswordForm() {
             <Button
               disabled={loading || isSubmitting}
               loading={loading || isSubmitting}
-              title="Restablecer contraseña"
+              title={expired ? "Pedir otro enlace" : "Restablecer contraseña"}
               type="submit"
             />
             <span className="px-1 mx-auto md:mx-0 font-outfit">

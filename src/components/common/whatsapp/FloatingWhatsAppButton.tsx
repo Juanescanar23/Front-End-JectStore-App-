@@ -3,12 +3,14 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FC } from "react";
+import { ORDER_LINK_PATH, PASSWORD_LINK_PATH } from "@/utils/customer-links";
 
 type Props = {
   href?: string | null;
+  hideOnCustomerEmailLinks?: boolean;
 };
 
-const FloatingWhatsAppButton: FC<Props> = ({ href }) => {
+const FloatingWhatsAppButton: FC<Props> = ({ href, hideOnCustomerEmailLinks }) => {
   const pathname = usePathname();
   const link = useRef<HTMLAnchorElement>(null);
   const [coveredPath, setCoveredPath] = useState<string | null>(null);
@@ -69,7 +71,9 @@ const FloatingWhatsAppButton: FC<Props> = ({ href }) => {
     };
   }, [href, pathname]);
 
-  if (!href) {
+  if (!href || (hideOnCustomerEmailLinks && [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some(
+    (prefix) => pathname === prefix || pathname?.startsWith(prefix + "/"),
+  ))) {
     return null;
   }
 

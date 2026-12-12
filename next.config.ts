@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  logging: {
+    incomingRequests: {
+      ignore: [/^\/customer\/(?:reset-password|account\/orders\/view)(?:[/?]|$)/],
+    },
+  },
   crossOrigin: "anonymous",
   // Separate retained pre-CORS CDN entries from this public asset policy.
   deploymentId: "jectstore-cors-v1-20261028",

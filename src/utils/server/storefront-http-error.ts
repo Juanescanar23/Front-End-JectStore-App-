@@ -18,6 +18,11 @@ export class StorefrontRateLimited extends Error {
   }
 }
 
+/** An opted-in read was denied before returning a usable GraphQL response. */
+export class StorefrontOperationRejected extends Error {
+  readonly name = "StorefrontOperationRejected";
+}
+
 /** HTTP failures are distinct from commercial GraphQL errors in a 200 body. */
 export function assertStorefrontHttpResponse(response: Response): void {
   if (response.status === 429) {

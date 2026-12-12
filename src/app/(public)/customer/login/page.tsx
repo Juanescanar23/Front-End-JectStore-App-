@@ -1,3 +1,4 @@
+import { orderLoginDestination, storefrontCustomerLinksEnabled } from "@/utils/customer-links";
 import LoginForm from "@components/customer/LoginForm";
 import { generateMetadataForPage } from "@utils/helper";
 import { staticSeo } from "@utils/metadata";
@@ -14,6 +15,8 @@ export async function generateMetadata() {
 }
 
 
-export default async function LoginPage() {
-  return <LoginForm />;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[] }> }) {
+  const returnTo = storefrontCustomerLinksEnabled() ? (await searchParams).returnTo : undefined;
+  const destination = orderLoginDestination(typeof returnTo === "string" ? returnTo : undefined);
+  return <LoginForm destination={destination} />;
 }
