@@ -16,6 +16,7 @@ const panelHeaders = {
   Cookie: panelCookie, "X-JectStore-Panel-Preview": "1", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty",
 };
 const privateHome = "/__storefront-next-published-preview";
+const draftHome = "/__storefront-next-preview";
 const privateProduct = "/__storefront-next-product-preview";
 const signature = "a".repeat(64);
 const session = "b".repeat(64);
@@ -30,6 +31,16 @@ function previewPath(path, product, draft = false) {
   return `${path}?${query}`;
 }
 
+function draftHomePath(panel = true) {
+  const query = new URLSearchParams({
+    tenant: "fixture", host, actor: "1", session, channel: "default", locale: "es", page: "0",
+    version: "1", expires: String(Math.floor(Date.now() / 1000) + 60), signature,
+  });
+  if (panel) query.set("panel", "1");
+  else query.set("proposal", "fixture-proposal");
+  return `${draftHome}?${query}`;
+}
+
 async function listen(server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -39,6 +50,20 @@ async function listen(server) {
 const provider = createServer(async (req, res) => {
   for await (const chunk of req) assert.ok(chunk.length <= 65536);
   const url = new URL(req.url, "http://fixture.invalid");
+  if (url.pathname === "/api/storefront/next-preview") {
+    hops.push({ type: "draft_home", sample: req.headers["x-jectstore-perf"], call: req.headers["x-jectstore-perf-call"] });
+    if (req.headers.host !== host || req.headers.cookie !== panelCookie
+      || url.searchParams.get("signature") !== signature || url.searchParams.get("session") !== session) {
+      res.writeHead(403).end();
+      return;
+    }
+    const isPanel = url.searchParams.get("panel") === "1";
+    const body = experience({ preview: true, published_revision_id: null, editor_preview: !isPanel });
+    body.data.document.sections[1].settings.title = "Portada QA en borrador";
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+    return;
+  }
   if (url.pathname === "/api/storefront/next-published-preview/home" || url.pathname === "/api/storefront/next-published-preview/product") {
     const isProduct = url.pathname.endsWith("/product");
     const type = isProduct ? "preview_product" : "preview_home";
@@ -164,7 +189,11 @@ try {
   assert.match((await query(off, previewPath(privateHome), disabledPreview, host, panelHeaders)).html, /Productos editoriales/);
   assert.equal(records(disabledPreview).length, 0);
   assert.ok(hops.every(hop => hop.sample !== disabledPreview));
+  const disabledDraft = nonce();
+  assert.match((await query(off, draftHomePath(), disabledDraft, host, panelHeaders)).html, /Portada QA en borrador/);
+  assert.ok(hops.every(hop => hop.sample !== disabledDraft));
   await stop();
+  assert.equal(records(disabledDraft).length, 0);
 
   revision++;
   const port = await start(String(Math.floor(Date.now() / 1000)));
@@ -228,6 +257,33 @@ try {
     assert.ok([signature, session, panelCookie, path, trace].every(value => !log.includes(value)));
   }
 
+  const draftTrace = nonce();
+  const draft = await query(port, draftHomePath(), draftTrace, host, panelHeaders);
+  assert.equal(draft.status, 200);
+  assert.match(draft.html, /Portada QA en borrador/);
+  assert.match(draft.headers["content-security-policy"], /frame-ancestors 'self'/);
+  assert.match(draft.headers["cache-control"], /no-store/);
+  assert.ok(Object.keys(draft.headers).every(name => !name.startsWith("x-jectstore-perf")));
+  const draftEvents = await recordsAfterResponseClose(draftTrace);
+  const sentDraft = hops.find(item => item.type === "draft_home" && item.sample === draftTrace);
+  assert.match(sentDraft?.call ?? "", /^[a-f0-9]{32}$/);
+  assert.ok(draftEvents.some(row => row.route === "preview_home" && row.phase === "preview_http" && row.status === 200
+    && row.variant === "draft" && row.call_id === fingerprint(sentDraft.call)));
+  assert.ok(draftEvents.some(row => row.route === "preview_home" && row.phase === "next_http" && row.renderer_to_headers_ms >= 0));
+  assert.ok([signature, session, panelCookie, draftHome, draftTrace].every(value => !JSON.stringify(draftEvents).includes(value)));
+
+  const editorTrace = nonce();
+  const beforeEditor = hops.length;
+  const editor = await query(port, draftHomePath(false), editorTrace, host, { Cookie: panelCookie });
+  assert.equal(editor.status, 200);
+  assert.match(editor.html, /Portada QA en borrador/);
+  assert.ok(hops.slice(beforeEditor).some(hop => hop.type === "draft_home" && hop.sample === undefined));
+
+  const rejectedDraft = nonce();
+  const beforeRejectedDraft = hops.length;
+  assert.equal((await query(port, draftHomePath(), rejectedDraft, host, { Cookie: panelCookie })).status, 404);
+  assert.equal(hops.length, beforeRejectedDraft);
+
   const rejected = nonce();
   assert.equal((await query(port, previewPath(privateHome), rejected)).status, 404);
   assert.equal(records(rejected).length, 0);
@@ -239,7 +295,10 @@ try {
   await query(port, previewPath(privateProduct, 504), expired, host, panelHeaders);
   assert.ok(records(missing).some(row => row.phase === "preview_http" && row.status === 404 && !row.failure));
   assert.ok(records(expired).some(row => row.phase === "preview_http" && row.status === undefined && row.failure === "timeout"));
-  console.log("Next HTTP timing PASS: public and private rendering, inactive flag, correlated reads, preview guard, origin 404, timeout and private fields.");
+  assert.equal(records(editorTrace).length, 0);
+  assert.equal(records(rejectedDraft).length, 0);
+  assert.ok(hops.every(hop => hop.sample !== editorTrace));
+  console.log("Next HTTP timing PASS: public rendering, published and draft home and product, excluded editor, privacy, origin 404 and timeout.");
 } finally {
   await stop();
   provider.close();

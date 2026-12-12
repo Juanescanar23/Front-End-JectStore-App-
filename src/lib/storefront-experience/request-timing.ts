@@ -16,7 +16,8 @@ export function timingEnabled(): boolean {
 
 export function storefrontRoute(path: string): StorefrontRoute | undefined {
   if (path === "/") return "home";
-  if (path === "/__storefront-next-published-preview") return "preview_home";
+  if (path === "/__storefront-next-published-preview"
+    || path === "/__storefront-next-preview" || path === "/__storefront-next-preview/") return "preview_home";
   if (path === "/__storefront-next-product-preview") return "preview_product";
   if (/^\/search(?:\/[a-zA-Z0-9_-]+)*\/?$/.test(path)) return "search";
   if (/^\/product\/[a-zA-Z0-9_-]+\/?$/.test(path)) return "product";
@@ -83,7 +84,7 @@ export async function timeRead<T>(
   }
 }
 
-type PreviewVariant = "published" | "draft";
+export type PreviewVariant = "published" | "draft";
 
 export async function timeBackend(
   sample: RequestSample, phase: "experience_http" | "graphql_http" | "preview_http", headers: Headers, send: () => Promise<Response>,

@@ -98,6 +98,10 @@ export async function proxy(request: NextRequest) {
         return new NextResponse(null, { status: 404 });
       }
       const policy = panel ? isolatedPreviewPolicy(forwarded) : null;
+      if (panel && sample) {
+        forwarded.set(SAMPLE_HEADER, sample.nonce);
+        forwarded.set(ROUTE_HEADER, sample.route);
+      }
       const locale = params.get("locale");
       if (locale && /^[A-Za-z]{2,8}(?:[_-][A-Za-z0-9]{2,8})*$/.test(locale)) forwarded.set("x-locale", locale);
       const response = NextResponse.next({ request: { headers: forwarded } });
@@ -107,6 +111,7 @@ export async function proxy(request: NextRequest) {
       if (policy) {
         response.headers.set("Content-Security-Policy", policy);
         response.headers.set("Referrer-Policy", "no-referrer");
+        if (sample) markRendererStart(sample);
       }
       return response;
     }

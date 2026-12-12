@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { EXPERIENCE_CONTEXT_HEADER, takeExperience } from "./request-context";
-import { readSample, SAMPLE_HEADER, timeBackend } from "./request-timing";
+import { readSample, SAMPLE_HEADER, timeBackend, type PreviewVariant, type RequestSample } from "./request-timing";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
   experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience, fixedBackendRequest,
@@ -47,8 +47,9 @@ export const getNextPreviewExperience = cache(async () => {
   if (!experiencesEnabledForHost(host)) throw new StorefrontExperienceError("preview-disabled", 404);
   const query = incoming.get(PREVIEW_QUERY_HEADER);
   if (!query) throw new StorefrontExperienceError("preview-query", 400);
+  const sample = readSample(host, incoming.get(SAMPLE_HEADER), "preview_home");
   return fetchStorefrontExperience({
-    host, incoming, previewQuery: query,
+    host, incoming, previewQuery: query, fetcher: sample ? measuredPreviewFetch(sample, "draft") : undefined,
   });
 });
 
@@ -66,10 +67,14 @@ export const getNextPublishedPreview = cache(async () => {
   if (!sample) return fetchPublishedPreview(host, scope, query, cookie);
 
   const variant = scope === "product" && new URLSearchParams(query).has("draft") ? "draft" : "published";
-  return fetchPublishedPreview(host, scope, query, cookie, (url, options) => {
+  return fetchPublishedPreview(host, scope, query, cookie, measuredPreviewFetch(sample, variant));
+});
+
+function measuredPreviewFetch(sample: RequestSample, variant: PreviewVariant): typeof fixedBackendRequest {
+  return (url, options) => {
     const outgoing = new Headers(options.headers);
     return timeBackend(sample, "preview_http", outgoing, () => fixedBackendRequest(url, { ...options, headers: outgoing }), {
       variant, signal: options.signal,
     });
-  });
-});
+  };
+}
