@@ -61,8 +61,10 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   let result = { ...product, reviews: null };
   const productInfo = () => null;
   const noop = () => null;
+  const incoming = new Headers();
   const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
     "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
+    "next/headers": { headers: async () => incoming },
     "@/components/common/skeleton/ProductSkeleton": { ProductGallerySkeleton: "ProductGallerySkeleton", ProductInfoSkeleton: "ProductInfoSkeleton", RelatedProductSkeleton: noop },
     "@/utils/constants": { getProductImageUrl: () => null },
     "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
@@ -80,6 +82,7 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
         return { products: { data: [result] } };
       },
     },
+    "@/lib/storefront-experience/runtime": runtime,
     "@components/catalog/product/RelatedProductsSection": { RelatedProductsSection: noop },
     "@components/catalog/product/ProductInfo": { default: productInfo, __esModule: true },
     "@components/layout/navbar/MobileSearch": { MobileSearchBar: noop },
@@ -114,8 +117,12 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   assert.equal(shown.totalReview, 1);
   assert.deepEqual(shown.reviews, product.reviews);
   assert.equal(shown.liveReviews, undefined);
+  assert.equal(shown.panelPreview, false);
+  incoming.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  const optedIn = findProductProps(await renderProduct({ fullPath: "cafe", previewProductId: 1 }));
+  assert.equal(optedIn.panelPreview, true);
   assert.deepEqual(graphCalls, [GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS,
-    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY]);
+    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY, GraphQL.GET_PRODUCT_BY_URL_KEY]);
 });
 
 test("public cache reads stay tenant-local and private cookies bypass them", async () => {
@@ -169,7 +176,7 @@ test("editorial limits count Unicode code points exactly like PHP mb_strlen", ()
 
 test("opaque preview can load only public static resources without relaxing private document/API policies", () => {
   const { configHeader } = loadSource("src/utils/constants.ts");
-  const publicPaths = ["/_next/static/:path*", "/image/:path*", "/brand/jectstore-logo.svg"];
+  const publicPaths = ["/_next/static/:path*", "/image/:path*", "/brand/jectstore-logo.svg", "/fonts/panel-preview/v1/:path*"];
   for (const rule of configHeader) {
     const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]));
     if (publicPaths.includes(rule.source)) {
@@ -408,7 +415,7 @@ test("a panel draft is not a directly navigable or credentialed iframe URL", asy
   const { NextRequest } = require("next/server");
   const { proxy } = loadSource("src/proxy.ts", { "@/lib/storefront-experience/runtime": runtime });
   const url = `http://${HOST}${runtime.PREVIEW_PATH}?${query()}&panel=1`;
-  const panel = { "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" };
+  const panel = { "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty", [runtime.PANEL_PREVIEW_PROTOCOL_HEADER]: "2" };
   for (const headers of [{}, { ...panel, "sec-fetch-dest": "iframe" }, { ...panel, "sec-fetch-site": "cross-site" }]) {
     const rejected = await proxy(new NextRequest(url, { headers: { host: HOST, ...headers } }));
     assert.equal(rejected.status, 404);
@@ -419,6 +426,9 @@ test("a panel draft is not a directly navigable or credentialed iframe URL", asy
   assert.match(allowed.headers.get("cache-control"), /no-store/);
   assert.equal(allowed.headers.get("referrer-policy"), "no-referrer");
   assert.equal(allowed.headers.get(`x-middleware-request-${runtime.PREVIEW_QUERY_HEADER}`), `${query()}&panel=1`);
+  assert.equal(allowed.headers.get(`x-middleware-request-${runtime.PANEL_PREVIEW_PROTOCOL_HEADER}`), "2");
+  const outsidePanel = await proxy(new NextRequest(`http://${HOST}${runtime.PREVIEW_PATH}?${query()}`, { headers: { host: HOST, ...panel } }));
+  assert.equal(outsidePanel.headers.get(`x-middleware-request-${runtime.PANEL_PREVIEW_PROTOCOL_HEADER}`), null);
 });
 
 test("public fetch is no-store, fixed-target, redirect-denying and does not forward browser credentials", async (t) => {
@@ -641,6 +651,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
   const sessionCookie = "fixture_panel_session=authorized";
   let observed;
   let productId = 12;
+  let availability;
   const origin = await startHttpFixture(t, (req, res) => {
     observed = { host: req.headers.host, path: req.url, cookie: req.headers.cookie };
     const isProduct = req.url.startsWith("/api/storefront/next-published-preview/product?");
@@ -653,6 +664,8 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
     const draft = {
       id: productId, type: "simple", name: "Café sin publicar", short_description: "Tueste claro",
       description_html: "", price: { amount: "42.50", currency: "MXN" }, media: [{ src: "/storage/product/12/coffee.webp" }],
+      category: { name: "Café", slug: "cafe" },
+      ...(availability ? { availability: { state: availability } } : {}),
     };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience({
       preview: true, brand_color: "#126ABC", brand_color_configured: true, product: isDraft ? { id: productId, draft } : isProduct ? { id: productId, slug: "cafe-fixture" } : null,
@@ -671,6 +684,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
       headers: {
         host: HOST, cookie: sessionCookie, "x-jectstore-next-published-preview-scope": "forged",
         "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty",
+        [runtime.PANEL_PREVIEW_PROTOCOL_HEADER]: "2",
       },
     });
     const response = await proxy(request);
@@ -682,6 +696,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
     assert.match(response.headers.get("cache-control"), /no-store/);
     assert.equal(response.headers.get("set-cookie"), null);
     assert.equal(response.headers.get(`x-middleware-request-${runtime.PUBLISHED_PREVIEW_SCOPE_HEADER}`), scope);
+    assert.equal(response.headers.get(`x-middleware-request-${runtime.PANEL_PREVIEW_PROTOCOL_HEADER}`), "2");
     const result = await runtime.fetchPublishedPreview(HOST, scope, signed, sessionCookie);
     assert.equal(result.experience.document.template, "next-current");
     assert.equal(result.experience.brand_color, "#126ABC");
@@ -701,8 +716,85 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
   const draftResult = await runtime.fetchPublishedPreview(HOST, "product", draftQuery, sessionCookie);
   assert.equal(draftResult.product.draft.name, "Café sin publicar");
   assert.equal(draftResult.product.draft.storefrontPrice.final, "42.50");
+  assert.equal(draftResult.product.draft.isSaleable, null);
+  assert.deepEqual(draftResult.product.draft.categories, [{ name: "Café", slug: "cafe" }]);
+  for (const [state, expected] of [["available", true], ["out_of_stock", false]]) {
+    availability = state;
+    const read = await runtime.fetchPublishedPreview(HOST, "product", draftQuery, sessionCookie);
+    assert.equal(read.product.draft.isSaleable, expected);
+  }
   productId = 13;
   await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "product", productQuery, sessionCookie), /published-preview-product/);
+});
+
+test("[HTTP] private product and draft storefront previews distinguish their deadline from an upstream 404", async (t) => {
+  const productQuery = new URLSearchParams({ tenant: "a", host: HOST, actor: "1", session: "2".repeat(64), revision: "11", expires: String(NOW + 60), product: "12", signature: "1".repeat(64) });
+  const origin = await startHttpFixture(t, (request, response) => {
+    const parameters = new URL(request.url, "http://fixture.test").searchParams;
+    if (parameters.has("draft") || parameters.get("version") === "3") return;
+    response.writeHead(404).end();
+  });
+  env(t, { STOREFRONT_BACKEND_ORIGIN: origin });
+
+  const readProduct = () => runtime.fetchPublishedPreview(HOST, "product", productQuery.toString(), "fixture_panel_session=authorized");
+  const readDraft = (previewQuery) => runtime.fetchStorefrontExperience({ host: HOST, previewQuery });
+  await assert.rejects(readProduct, { code: "published-preview-backend", status: 404 });
+  await assert.rejects(() => readDraft(query()), { code: "backend-404", status: 404 });
+  productQuery.set("draft", "1");
+  await Promise.all([
+    assert.rejects(readProduct, { code: "panel-preview-timeout", status: 504 }),
+    assert.rejects(() => readDraft(query().replace("version=2", "version=3")), { code: "panel-preview-timeout", status: 504 }),
+  ]);
+});
+
+test("the product preview only reports a recoverable problem to the opted-in panel", async () => {
+  const incoming = new Headers();
+  const loader = loadSource("src/lib/storefront-experience/server.ts", {
+    "next/headers": { headers: async () => incoming },
+    "./runtime": runtime,
+  });
+  let failure = new runtime.StorefrontExperienceError("panel-preview-timeout", 504);
+  const { default: preview } = loadSource("src/app/layout.tsx", {
+    "next/font/google": { Outfit: () => ({ variable: "preview-font" }) },
+    "./globals.css": {},
+    "@/providers": {},
+    "@utils/helper": {},
+    "@utils/metadata": {},
+    "@/providers/ReactQueryProvider": {},
+    "@components/theme/SpeculationRules": {},
+    "@/app/portal/PortalShell": {},
+    "@/utils/server/request-base-url": {},
+    "@/utils/server/storefront-seo": {},
+    "@/utils/server/storefront-locale": { getStorefrontLocaleCode: () => assert.fail("failed preview must not read the storefront locale") },
+    "@/lib/storefront-experience/runtime": runtime,
+    "next/headers": { headers: async () => incoming },
+    "@/lib/storefront-experience/server": {
+      getNextPublishedPreview: async () => { throw failure; },
+      getNextPreviewExperience: async () => { throw failure; },
+      panelPreviewProblem: loader.panelPreviewProblem,
+    },
+    "next/navigation": { notFound: () => { throw new Error("not found fixture"); } },
+  });
+
+  incoming.set(runtime.PUBLISHED_PREVIEW_QUERY_HEADER, "signed-preview-fixture");
+  const render = () => preview({ children: null });
+  const marker = async () => (await render()).props.children[0].props.children;
+  await assert.rejects(render, /not found fixture/);
+  incoming.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  const timeout = await marker();
+  assert.equal(timeout.type, "meta");
+  assert.deepEqual(timeout.props, { name: "jectstore-panel-preview-error", content: "timeout" });
+  failure = new runtime.StorefrontExperienceError("published-preview-backend", 404);
+  await assert.rejects(render, /not found fixture/);
+  failure = new runtime.StorefrontExperienceError("published-preview-backend", 503);
+  assert.equal((await marker()).props.content, "unavailable");
+
+  incoming.delete(runtime.PUBLISHED_PREVIEW_QUERY_HEADER);
+  incoming.set(runtime.PREVIEW_QUERY_HEADER, "signed-draft-fixture");
+  failure = new runtime.StorefrontExperienceError("panel-preview-timeout", 504);
+  assert.equal((await marker()).props.content, "timeout");
+  failure = new runtime.StorefrontExperienceError("backend-404", 404);
+  await assert.rejects(render, /not found fixture/);
 });
 
 test("[HTTP] actual fixed-origin HTTP transport preserves tenant Host and refuses redirects and empty responses", async (t) => {
@@ -841,7 +933,9 @@ test("Clásica loads only an explicitly configured six-digit color from a real N
 });
 
 test("the same storefront shell applies a readable action color in the public page and signed previews", async () => {
+  const requestHeaders = new Headers();
   const shellMocks = {
+    "next/headers": { headers: async () => requestHeaders },
     "./footer": { default: "footer", __esModule: true },
     "./navbar": { default: "nav", __esModule: true },
     "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
@@ -852,6 +946,10 @@ test("the same storefront shell applies a readable action color in the public pa
   const unbranded = await shell({ document });
   assert.equal(unbranded.props["data-sf-brand"], undefined);
   assert.equal(unbranded.props.style, undefined);
+  assert.equal(nodes(unbranded, "nav")[0].props.panelPreview, false);
+  requestHeaders.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  assert.equal(nodes(await shell({ document }), "nav")[0].props.panelPreview, true);
+  requestHeaders.delete(runtime.PANEL_PREVIEW_PROTOCOL_HEADER);
   assert.equal((await shell({ document, brandColor: "#AAAAAA;}body{color:red" })).props.style, undefined);
   const lime = await shell({ document, brandColor: "#C6F432" });
   assert.equal(lime.props["data-sf-brand"], "");

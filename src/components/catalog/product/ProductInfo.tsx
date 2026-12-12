@@ -14,6 +14,7 @@ export default async function ProductInfo({
   totalReview,
   liveReviews,
   draftPreview = false,
+  panelPreview = false,
 }: {
   product: ProductData;
   slug: string;
@@ -22,6 +23,7 @@ export default async function ProductInfo({
   totalReview: number;
   liveReviews?: Promise<ProductReviewNode[] | null>;
   draftPreview?: boolean;
+  panelPreview?: boolean;
 }) {
   const [productSwatchReview, tenantWhatsApp, localeCode, origin, live] = await Promise.all([
     draftPreview ? null : getProductWithSwatchAndReview(slug),
@@ -47,6 +49,7 @@ export default async function ProductInfo({
       whatsappProductUrl={whatsappProductUrl}
       localeCode={localeCode || "es"}
       draftPreview={draftPreview}
+      panelPreview={panelPreview}
     />
   );
 }

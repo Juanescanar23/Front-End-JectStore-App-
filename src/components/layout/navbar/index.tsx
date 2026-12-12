@@ -15,9 +15,11 @@ import type { NextHeaderSettings } from "@/lib/storefront-experience/document";
 
 export default async function Navbar({
   allowsCheckout = true,
+  panelPreview = false,
   editorial,
 }: {
   allowsCheckout?: boolean;
+  panelPreview?: boolean;
   editorial?: NextHeaderSettings;
 }) {
   let filteredCategories: Array<{
@@ -104,7 +106,7 @@ export default async function Navbar({
             </div>
             <div className="flex shrink-0 gap-2 md:gap-4">
               <div className="flex">
-                <ThemeSwitcherWrapper />
+                {panelPreview ? <ThemeSwitcherWrapper panelPreview /> : <ThemeSwitcherWrapper />}
               </div>
               {allowsCheckout ? (
                 <div className="hidden lg:block">

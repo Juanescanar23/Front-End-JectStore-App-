@@ -226,7 +226,7 @@ body {
 
   .prose h1 {
     margin: 12px 0 !important;
-    font-family: Outfit, sans-serif !important;
+    font-family: var(--storefront-outfit-name, Outfit), sans-serif !important;
     font-size: 24px !important;
     font-weight: 600 !important;
   }

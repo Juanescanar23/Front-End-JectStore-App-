@@ -1,4 +1,5 @@
 import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
@@ -15,6 +16,7 @@ import {
 import HeroCarousel from "@/components/common/slider/HeroCarousel";
 import { GET_PRODUCT_BY_URL_KEY, GET_PUBLIC_PRODUCT_DETAIL, GET_PRODUCT_REVIEWS } from "@/graphql/catelog/queries/Product";
 import { graphqlRequest } from "@/lib/graphql-fetch";
+import { PANEL_PREVIEW_PROTOCOL_HEADER } from "@/lib/storefront-experience/runtime";
 import { ProductNode, ProductsResponse } from "@/components/catalog/type";
 import { RelatedProductsSection } from "@components/catalog/product/RelatedProductsSection";
 import ProductInfo from "@components/catalog/product/ProductInfo";
@@ -145,6 +147,7 @@ export default async function StorefrontProductDetail({
     redirect(`/product/${product.urlKey}`);
   }
 
+  const panelPreview = previewProductId !== undefined && (await headers()).get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2";
   const imageUrl = getProductImageUrl(product);
   const productImages = collectProductImageUrls(product).map((src) => ({
     src,
@@ -195,9 +198,9 @@ export default async function StorefrontProductDetail({
         type="application/ld+json"
       />}
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-y-4 rounded-lg px-4 pb-0 pt-4 xss:px-7.5 sm:gap-y-6 md:py-7.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(420px,36rem)] lg:items-start lg:gap-10 xl:grid-cols-[minmax(0,1.02fr)_minmax(460px,40rem)] xl:gap-14">
-        <div className="h-full w-full min-w-0">
+        <div className="h-full w-full min-w-0" data-panel-product-gallery={panelPreview ? NOT_IMAGE : undefined}>
           <Suspense fallback={<ProductGallerySkeleton />}>
-            <HeroCarousel images={heroImages} />
+            <HeroCarousel images={heroImages} panelPreview={panelPreview} />
           </Suspense>
         </div>
         <div className="w-full min-w-0">
@@ -210,6 +213,7 @@ export default async function StorefrontProductDetail({
               liveReviews={previewProductId === undefined && !draft ? getLiveReviews(fullPath) : undefined}
               totalReview={reviews.length}
               draftPreview={draft !== undefined}
+              panelPreview={panelPreview}
             />
           </Suspense>
         </div>

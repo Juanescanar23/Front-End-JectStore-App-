@@ -6,7 +6,8 @@ import { readSample, SAMPLE_HEADER, timeBackend, type PreviewVariant, type Reque
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
   experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience, fixedBackendRequest,
-  PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError, usesNextCheckoutForStagingQa,
+  PANEL_PREVIEW_PROTOCOL_HEADER, PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
+  StorefrontExperienceError, usesNextCheckoutForStagingQa,
 } from "./runtime";
 
 /** React memoizes one immutable release for the entire RSC request/shell. */
@@ -69,6 +70,17 @@ export const getNextPublishedPreview = cache(async () => {
   const variant = scope === "product" && new URLSearchParams(query).has("draft") ? "draft" : "published";
   return fetchPublishedPreview(host, scope, query, cookie, measuredPreviewFetch(sample, variant));
 });
+
+export function panelPreviewProblem(error: unknown, incoming: Headers): "timeout" | "unavailable" | null {
+  if (incoming.get(PANEL_PREVIEW_PROTOCOL_HEADER) !== "2") return null;
+
+  if (error instanceof StorefrontExperienceError) {
+    if (error.status === 404) return null;
+    if (error.code === "panel-preview-timeout") return "timeout";
+  }
+
+  return "unavailable";
+}
 
 function measuredPreviewFetch(sample: RequestSample, variant: PreviewVariant): typeof fixedBackendRequest {
   return (url, options) => {

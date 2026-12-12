@@ -15,6 +15,7 @@ const panelCookie = "qa_panel_session=fixture";
 const panelHeaders = {
   Cookie: panelCookie, "X-JectStore-Panel-Preview": "1", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty",
 };
+const realPanelHeaders = { ...panelHeaders, "X-JectStore-Panel-Preview-Protocol": "2" };
 const privateHome = "/__storefront-next-published-preview";
 const draftHome = "/__storefront-next-preview";
 const privateProduct = "/__storefront-next-product-preview";
@@ -131,6 +132,23 @@ async function query(port, path, sample, target = host, extraHeaders = {}) {
   });
 }
 
+async function checkOutfitDisplay(port, html, expected) {
+  const stylesheets = [...html.matchAll(/<link\b(?=[^>]*\brel="stylesheet")[^>]*\bhref="(\/_next\/static\/[^"]+)"/g)]
+    .map(match => match[1].replaceAll("&amp;", "&"));
+  const sheets = await Promise.all(stylesheets.map(path => query(port, path, "")));
+  assert.ok(sheets.every(sheet => sheet.status === 200));
+  const inline = [...html.matchAll(/<style\b[^>]*>([^<]*)<\/style>/g)].map(match => match[1]);
+  const display = new Set();
+  for (const css of [...inline, ...sheets.map(sheet => sheet.html)]) {
+    for (const face of css.matchAll(/@font-face\s*\{[^}]+\}/gi)) {
+      if (!/font-family:\s*["']?Outfit(?: Panel Preview)?["']?\s*;/i.test(face[0])) continue;
+      const mode = face[0].match(/font-display:\s*([a-z-]+)/i)?.[1];
+      if (mode) display.add(mode);
+    }
+  }
+  assert.deepEqual([...display].sort(), expected);
+}
+
 async function start(startedAt) {
   const portProbe = createServer();
   const port = await listen(portProbe);
@@ -203,6 +221,29 @@ try {
   const response = await query(port, "/", home);
   assert.equal(response.status, 200);
   assert.ok(Object.keys(response.headers).every(name => !name.startsWith("x-jectstore-perf")));
+  const fontPath = response.html.match(/href="(\/_next\/static\/media\/[^"?]+\.woff2(?:\?[^"]*)?)"/)?.[1]
+    ?? response.headers.link?.match(/<(\/_next\/static\/media\/[^>?]+\.woff2(?:\?[^>]*)?)>/)?.[1];
+  assert.ok(fontPath, "The built storefront preloads its font");
+  const font = await query(port, fontPath, "", host, { Origin: "null", "Sec-Fetch-Site": "cross-site" });
+  assert.equal(font.status, 200);
+  assert.match(font.headers["content-type"], /^font\/woff2/);
+  assert.equal(font.headers["access-control-allow-origin"], "*");
+  assert.equal(font.headers["access-control-allow-credentials"], undefined);
+  await checkOutfitDisplay(port, response.html, ["optional"]);
+  assert.ok(!/<body[^>]*\bdata-panel-preview-font=/.test(response.html), "The public body has no preview font marker");
+  for (const subset of ["latin", "latin-ext"]) {
+    const asset = await query(port, `/fonts/panel-preview/v1/outfit-${subset}.woff2`, "", host,
+      { Origin: "null", "Sec-Fetch-Site": "cross-site" });
+    assert.equal(asset.status, 200);
+    assert.match(asset.headers["content-type"], /^font\/woff2/);
+    assert.equal(asset.headers["access-control-allow-origin"], "*");
+    assert.equal(asset.headers["access-control-allow-credentials"], undefined);
+  }
+  const forgedPanel = await query(port, "/", "", host, realPanelHeaders);
+  assert.equal(forgedPanel.status, 200);
+  await checkOutfitDisplay(port, forgedPanel.html, ["optional"]);
+
+
   const second = nonce();
   await query(port, "/", second);
   const search = nonce();
@@ -240,9 +281,11 @@ try {
     [privateProduct, 1, true, "preview_product", /QA ficha en borrador/],
   ]) {
     const trace = nonce();
-    const preview = await query(port, previewPath(path, id, draft), trace, host, panelHeaders);
+    const preview = await query(port, previewPath(path, id, draft), trace, host, realPanelHeaders);
     assert.equal(preview.status, 200);
     assert.match(preview.html, title);
+    assert.match(preview.html, /data-panel-preview-font=""/);
+    await checkOutfitDisplay(port, preview.html, ["optional", "swap"]);
     assert.match(preview.headers["cache-control"], /no-store/);
     assert.equal(preview.headers["x-frame-options"], "SAMEORIGIN");
     assert.ok(Object.keys(preview.headers).every(name => !name.startsWith("x-jectstore-perf")));
@@ -258,9 +301,10 @@ try {
   }
 
   const draftTrace = nonce();
-  const draft = await query(port, draftHomePath(), draftTrace, host, panelHeaders);
+  const draft = await query(port, draftHomePath(), draftTrace, host, realPanelHeaders);
   assert.equal(draft.status, 200);
   assert.match(draft.html, /Portada QA en borrador/);
+  await checkOutfitDisplay(port, draft.html, ["optional", "swap"]);
   assert.match(draft.headers["content-security-policy"], /frame-ancestors 'self'/);
   assert.match(draft.headers["cache-control"], /no-store/);
   assert.ok(Object.keys(draft.headers).every(name => !name.startsWith("x-jectstore-perf")));
@@ -272,11 +316,16 @@ try {
   assert.ok(draftEvents.some(row => row.route === "preview_home" && row.phase === "next_http" && row.renderer_to_headers_ms >= 0));
   assert.ok([signature, session, panelCookie, draftHome, draftTrace].every(value => !JSON.stringify(draftEvents).includes(value)));
 
+  const legacyPanel = await query(port, previewPath(privateHome), "", host, panelHeaders);
+  assert.equal(legacyPanel.status, 200);
+  await checkOutfitDisplay(port, legacyPanel.html, ["optional"]);
+
   const editorTrace = nonce();
   const beforeEditor = hops.length;
-  const editor = await query(port, draftHomePath(false), editorTrace, host, { Cookie: panelCookie });
+  const editor = await query(port, draftHomePath(false), editorTrace, host, realPanelHeaders);
   assert.equal(editor.status, 200);
   assert.match(editor.html, /Portada QA en borrador/);
+  await checkOutfitDisplay(port, editor.html, ["optional"]);
   assert.ok(hops.slice(beforeEditor).some(hop => hop.type === "draft_home" && hop.sample === undefined));
 
   const rejectedDraft = nonce();

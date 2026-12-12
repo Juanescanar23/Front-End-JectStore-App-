@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import clsx from "clsx";
 import { MoonFilledIcon, SunFilledIcon } from "@/components/common/icons/product-icons";
 
+import { themeSwitchBase, themeSwitchGlyph } from "./appearance";
 import { IconSkeleton } from "@/components/common/skeleton/IconSkeleton";
 
 export interface ThemeSwitchProps {
@@ -45,7 +46,7 @@ const ThemeSwitch: FC<ThemeSwitchProps> = ({ className, classNames }) => {
     <Component
       {...getBaseProps({
         className: clsx(
-          "flex size-9 lg:size-11 max-w-auto cursor-pointer items-center justify-center rounded-sm border border-solid border-neutral-200 transition-opacity dark:border-neutral-700",
+          themeSwitchBase,
           className,
           classNames?.base
         ),
@@ -63,7 +64,7 @@ const ThemeSwitch: FC<ThemeSwitchProps> = ({ className, classNames }) => {
               "mx-0 h-auto w-auto rounded-lg bg-transparent px-0 pt-px",
               "flex items-center justify-center",
               "group-data-[selected=true]:bg-transparent",
-              "fill-black/60 stroke-black/60 dark:stroke-white/60 dark:fill-white/60",
+              themeSwitchGlyph,
             ],
             classNames?.wrapper
           ),

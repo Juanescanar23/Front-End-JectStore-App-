@@ -14,7 +14,7 @@ import {
   fetchStorefrontExperience, isExperiencePage, legacyGuestProof,
   nativeDestination, pinForExperience, requestPinForExperience, PIN_MAX_AGE, PREVIEW_PATH,
   PREVIEW_QUERY_HEADER, runtimeSigningKey, safeRequestHeaders,
-  PUBLISHED_PREVIEW_PATHS, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
+  PUBLISHED_PREVIEW_PATHS, PANEL_PREVIEW_PROTOCOL_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
   StorefrontClosedError, StorefrontExperienceError, usesNextCheckoutForStagingQa, validatePreviewQuery, validatePublishedPreviewQuery, type ExperiencePin,
 } from "@/lib/storefront-experience/runtime";
 
@@ -70,6 +70,9 @@ export async function proxy(request: NextRequest) {
         const query = validatePublishedPreviewQuery(request.nextUrl.search, publishedScope, host);
         forwarded.set(PUBLISHED_PREVIEW_SCOPE_HEADER, publishedScope);
         forwarded.set(PUBLISHED_PREVIEW_QUERY_HEADER, query);
+        if (request.headers.get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2") {
+          forwarded.set(PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+        }
       } catch {
         return new NextResponse(null, { status: 400, headers: responseHeaders });
       }
@@ -96,6 +99,9 @@ export async function proxy(request: NextRequest) {
       const panel = params.get("panel") === "1";
       if (panel && !fromPanel(request)) {
         return new NextResponse(null, { status: 404 });
+      }
+      if (panel && request.headers.get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2") {
+        forwarded.set(PANEL_PREVIEW_PROTOCOL_HEADER, "2");
       }
       const policy = panel ? isolatedPreviewPolicy(forwarded) : null;
       if (panel && sample) {
