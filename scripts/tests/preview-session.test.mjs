@@ -209,7 +209,7 @@ function nodes(tree) {
 
 async function layoutFor(headers) {
   const markers = { AppWrapper: () => null, ReduxProvider: () => null, ThemeProvider: () => null, ToastProvider: () => null, SessionProvider: () => null };
-  const SpeculationRules = () => null;
+  const { SpeculationRules } = loader()("src/components/theme/SpeculationRules.tsx");
   const load = loader({
     "@/providers": markers,
     "next/font/google": { Outfit: () => ({ variable: "fixture-font" }) },
@@ -227,18 +227,38 @@ async function layoutFor(headers) {
   return { all: nodes(tree), markers, SpeculationRules };
 }
 
-test("root preview disables both speculation sources and explicitly selects readonly session", async () => {
+test("root preview disables speculation and explicitly selects readonly session", async () => {
   const { all, markers, SpeculationRules } = await layoutFor(new Headers({ host: "tenant.test", "x-jectstore-next-preview-query": "validated-proxy-query" }));
   assert.equal(all.find(node => node.type === markers.SessionProvider).props.readonlyPreview, true);
   assert.equal(all.filter(node => node.type === "script" && node.props.type === "speculationrules").length, 0);
   assert.equal(all.filter(node => node.type === SpeculationRules).length, 0);
 });
 
-test("public root preserves speculation and client session behavior", async () => {
+test("public root emits a single pointer-triggered catalog prefetch rule", async () => {
   const { all, markers, SpeculationRules } = await layoutFor(new Headers({ host: "tenant.test" }));
   assert.equal(all.find(node => node.type === markers.SessionProvider).props.readonlyPreview, false);
-  assert.equal(all.filter(node => node.type === "script" && node.props.type === "speculationrules").length, 1);
+  assert.equal(all.filter(node => node.type === "script" && node.props.type === "speculationrules").length, 0);
   assert.equal(all.filter(node => node.type === SpeculationRules).length, 1);
+  const script = SpeculationRules();
+  assert.equal(script.type, "script");
+  assert.equal(script.props.type, "speculationrules");
+  assert.deepEqual(JSON.parse(script.props.dangerouslySetInnerHTML.__html), {
+    prefetch: [{
+      eagerness: "conservative",
+      where: {
+        and: [
+          { or: ["/product/*", "/search", "/search/*"].map(pathname => ({ href_matches: { pathname, search: "" } })) },
+          { not: { selector_matches: ".no-prerender, [rel~=nofollow], [download]" } },
+        ],
+      },
+    }],
+  });
+});
+
+test("central portal does not emit storefront speculation rules", async () => {
+  const { all, SpeculationRules } = await layoutFor(new Headers({ host: "app.jectstore.com" }));
+  assert.equal(all.filter(node => node.type === "script" && node.props.type === "speculationrules").length, 0);
+  assert.equal(all.filter(node => node.type === SpeculationRules).length, 0);
 });
 
 test("real proxy strips client preview claims and supplies the marker only on its scoped preview path", async t => {

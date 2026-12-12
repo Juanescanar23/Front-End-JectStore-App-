@@ -76,34 +76,8 @@ export default async function RootLayout({
 
   return (
     <html lang={htmlLang} suppressHydrationWarning>
-        <head>
-        {!readonlyPreview && <script
-          type="speculationrules"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              prerender: [
-                {
-                  where: {
-                    and: [
-                      { href_matches: "/*" },
-                      { not: { href_matches: "/logout" } },
-                      { not: { href_matches: "/*\\?*(^|&)add-to-cart=*" } },
-                      { not: { selector_matches: ".no-prerender" } },
-                      { not: { selector_matches: "[rel~=nofollow]" } },
-                    ],
-                  },
-                },
-              ],
-              prefetch: [
-                {
-                  urls: ["next.html", "next2.html"],
-                  requires: ["anonymous-client-ip-when-cross-origin"],
-                  referrer_policy: "no-referrer",
-                },
-              ],
-            }),
-          }}
-        />}
+      <head>
+        {!landlord && !readonlyPreview && <SpeculationRules />}
       </head>
       <body  className={clsx(
           "min-h-screen font-outfit text-foreground bg-background antialiased",
@@ -124,7 +98,6 @@ export default async function RootLayout({
               </ReactQueryProvider>
             </ToastProvider>
           </SessionProvider>
-           {!readonlyPreview && <SpeculationRules />}
         </ThemeProvider>
         </main>
         <span className="dsv-2025.04.19-7e29"/>
