@@ -1,5 +1,6 @@
 import { Outfit } from "next/font/google";
 import "./globals.css";
+import { panelPreviewOutfitStyles } from "./panel-preview-outfit";
 import {
   AppWrapper,
   ReduxProvider,
@@ -33,7 +34,7 @@ export const outfit = Outfit({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "600"],
   variable: "--font-outfit",
-  display: "swap",
+  display: "optional",
   preload: true,
 });
 
@@ -89,10 +90,12 @@ export default async function RootLayout({
   }
   const htmlLang = preview?.locale || await getStorefrontLocaleCode() || "es";
   const readonlyPreview = requestHeaders.has(PREVIEW_QUERY_HEADER) || preview !== undefined;
+  const panelPreview = preview !== undefined && requestHeaders.get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2";
 
   return (
     <html lang={htmlLang} suppressHydrationWarning>
         <head>
+        {panelPreview && <style>{panelPreviewOutfitStyles}</style>}
         {!readonlyPreview && <script
           type="speculationrules"
           dangerouslySetInnerHTML={{
@@ -121,7 +124,7 @@ export default async function RootLayout({
           }}
         />}
       </head>
-      <body  className={clsx(
+      <body data-panel-preview-font={panelPreview ? "" : undefined} className={clsx(
           "min-h-screen font-outfit text-foreground bg-background antialiased",
           outfit.variable
         )}>

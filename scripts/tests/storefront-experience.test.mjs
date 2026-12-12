@@ -176,7 +176,7 @@ test("editorial limits count Unicode code points exactly like PHP mb_strlen", ()
 
 test("opaque preview can load only public static resources without relaxing private document/API policies", () => {
   const { configHeader } = loadSource("src/utils/constants.ts");
-  const publicPaths = ["/_next/static/:path*", "/image/:path*", "/brand/jectstore-logo.svg"];
+  const publicPaths = ["/_next/static/:path*", "/image/:path*", "/brand/jectstore-logo.svg", "/fonts/panel-preview/v1/:path*"];
   for (const rule of configHeader) {
     const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]));
     if (publicPaths.includes(rule.source)) {

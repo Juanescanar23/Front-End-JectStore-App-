@@ -185,6 +185,14 @@ export const configHeader = [
     ],
   },
   {
+    // Only the shipped preview fonts can be read from the sandbox's opaque origin.
+    source: "/fonts/panel-preview/v1/:path*",
+    headers: [
+      { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+      { key: "Access-Control-Allow-Origin", value: "*" },
+    ],
+  },
+  {
     source: "/fonts/:path*",
     headers: [
       {
