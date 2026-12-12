@@ -184,7 +184,7 @@ export default function RegistrationForm() {
             />
             <span className="mx-auto md:mx-0 font-outfit">
               ¿Ya tienes cuenta?{" "}
-              <Link className="text-blue-600 underline" href="/customer/login" aria-label="Ir a iniciar sesión">
+              <Link className="text-blue-600 underline dark:text-blue-400" href="/customer/login" aria-label="Ir a iniciar sesión">
                 Iniciar sesión
               </Link>
             </span>
