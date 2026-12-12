@@ -162,12 +162,10 @@ export default async function SearchPage({
         >
           <ProductGridItems products={products} />
         </Grid>
-      ) : totalCount > 0 ? (
-        <NotFound title="No hay productos en esta página" msg="Vuelve a la primera página para ver los resultados." />
-      ) : searchValue ? (
+      ) : searchValue || totalCount > 0 ? (
         <NotFound
           title="¡Ups! No encontramos productos"
-          msg={`No hay productos que coincidan con: ${searchValue}`}
+          msg={searchValue ? `No hay productos que coincidan con: ${searchValue}` : undefined}
         />
       ) : (
         <NotFound title="¡Ups! Aún no hay productos" />

@@ -90,11 +90,17 @@ test("a failed or incomplete catalog response shows the load error", async () =>
   }
 });
 
-test("a stale page retains its explanation in the original empty state", async () => {
-  const html = await renderSearch({ q: "QA café", page: "5" }, { data: [], paginatorInfo: { total: 1 } });
-  assert.match(html, />No hay productos en esta página<\/h1>/);
-  assert.match(html, /data-qa-oops/);
-  assert.match(html, /href="\/">Volver al inicio/);
+test("an out-of-range page uses the approved no-results copy", async () => {
+  const products = { data: [], paginatorInfo: { total: 1 } };
+  const withTerm = await renderSearch({ q: "QA café", page: "5" }, products);
+  const withoutTerm = await renderSearch({ page: "5" }, products);
+  for (const html of [withTerm, withoutTerm]) {
+    assert.match(html, />¡Ups! No encontramos productos<\/h1>/);
+    assert.match(html, /data-qa-oops/);
+    assert.match(html, /href="\/">Volver al inicio/);
+  }
+  assert.match(withTerm, />No hay productos que coincidan con: QA café<\/p>/);
+  assert.match(withoutTerm, /<p class="text-black\/60 dark:text-white"><\/p>/);
 });
 
 test("searches with matches still show the catalog controls and grid", async () => {
