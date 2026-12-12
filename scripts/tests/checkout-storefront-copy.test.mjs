@@ -4,7 +4,7 @@ import test from "node:test";
 
 test("the product without online orders presents a buyer-facing message", () => {
   const source = readFileSync(new URL("../../src/components/cart/AddToCart.tsx", import.meta.url), "utf8");
-  assert.match(source, /Por ahora, esta tienda no recibe pedidos desde este sitio\./);
+  assert.match(source, /Las compras en línea no están disponibles en esta tienda\./);
   assert.doesNotMatch(source, /fuera del checkout/);
 });
 
