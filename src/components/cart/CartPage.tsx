@@ -121,7 +121,7 @@ export default function CartPage() {
         </div>
 
         <div className="inline-flex w-fit items-center rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm">
-          {itemCount} {itemCount === 1 ? "artículo" : "artículos"} listos para checkout
+          {itemCount} {itemCount === 1 ? "artículo listo" : "artículos listos"} para comprar
         </div>
       </div>
 
