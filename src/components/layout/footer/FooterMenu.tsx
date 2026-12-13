@@ -5,8 +5,10 @@ import { isArray } from "@/utils/type-guards";
 import { safeParse } from "@/utils/helper";
 import { pickTranslationByLocale } from "@/utils/theme-translation";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
+import { getRequestBaseUrl } from "@/utils/server/request-base-url";
+import { getPage } from "@/utils/bagisto";
 import type { NextFooterSettings } from "@/lib/storefront-experience/document";
-import { canonicalFooterColumns, resolveFooterHref } from "@/utils/cms-links";
+import { canonicalFooterColumns, resolveFooterHref, storefrontPolicySlug } from "@/utils/cms-links";
 
 const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; explicitUrl?: boolean }) => {
   if (item.url?.trim() === "#") return null;
@@ -36,7 +38,7 @@ export default async function FooterMenu({
 }) {
   if (!editorial && (!menu || menu.length === 0)) return null;
 
-  const localeCode = await getStorefrontLocaleCode();
+  const [localeCode, storefrontUrl] = await Promise.all([getStorefrontLocaleCode(), getRequestBaseUrl()]);
 
   const firstMenu = menu[0];
   const translations = firstMenu?.translations || [];
@@ -45,9 +47,32 @@ export default async function FooterMenu({
     typeof firstTranslation?.options === "string"
       ? safeParse(firstTranslation.options)
       : firstTranslation?.options;
-  const columns = canonicalFooterColumns(editorial ?? (
+  const configuredColumns = canonicalFooterColumns(editorial ?? (
     channels && typeof channels === "object" ? (channels as FooterColumns) : null
   ), legalRedirects);
+
+  const policyReads = new Map<string, Promise<boolean>>();
+  const visibleLinks = async (items?: ThemeOptions[]) => {
+    if (!Array.isArray(items)) return [];
+    const visibility = await Promise.all(items.map(({ url }) => {
+      const slug = storefrontPolicySlug(url, storefrontUrl, legalRedirects);
+      if (!slug) return true;
+
+      let published = policyReads.get(slug);
+      if (!published) {
+        published = getPage({ urlKey: slug }).then((pages) => Array.isArray(pages) && pages.length > 0);
+        policyReads.set(slug, published);
+      }
+      return published;
+    }));
+    return items.filter((_, index) => visibility[index]);
+  };
+  const [column_1, column_2, column_3] = await Promise.all([
+    visibleLinks(configuredColumns?.column_1),
+    visibleLinks(configuredColumns?.column_2),
+    visibleLinks(configuredColumns?.column_3),
+  ]);
+  const columns = { column_1, column_2, column_3 };
 
   return (
     <div className="flex justify-between gap-x-8 lg:gap-x-[50px]">

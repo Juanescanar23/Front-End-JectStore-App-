@@ -32,19 +32,60 @@ function nodes(tree, type) {
   if (typeof tree.type === "function") return nodes(tree.type(tree.props), type);
   return [...(tree.type === type ? [tree] : []), ...nodes(tree.props.children, type)];
 }
-async function footer(urls, editorial = false) {
+async function footer(urls, editorial = false, { getPage = async () => [{ id: "1" }], legalRedirects } = {}) {
   const Footer = load("src/components/layout/footer/FooterMenu.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "@/components/common/StorefrontLink": interop("Link"),
-    "@/utils/type-guards": { isArray: Array.isArray },
+    "@/utils/type-guards": { isArray: (value) => Array.isArray(value) && value.length > 0 },
     "@/utils/helper": { safeParse: JSON.parse },
     "@/utils/theme-translation": { pickTranslationByLocale: (translations, locale) => translations.find((item) => item.localeCode === locale) },
     "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+    "@/utils/server/request-base-url": { getRequestBaseUrl: async () => "https://tenant.example.test" },
+    "@/utils/bagisto": { getPage },
   }).default;
   const columns = { column_1: urls.map((url, index) => ({ title: `Item ${index}`, url })), column_2: [], column_3: [] };
-  const tree = await Footer({ menu: [{ translations: [{ localeCode: "es", options: columns }] }], editorial: editorial ? columns : undefined });
+  const tree = await Footer({ menu: [{ translations: [{ localeCode: "es", options: columns }] }], editorial: editorial ? columns : undefined, legalRedirects });
   return nodes(tree, "Link");
 }
+
+test("legacy and editorial footers use the public CMS response to filter local policies", async () => {
+  for (const editorial of [false, true]) {
+    const lookups = [];
+    const links = await footer([
+      "/page/terms-conditions",
+      "/contact-us",
+      "/page/privacy-policy?locale=es#datos",
+      "/privacy-policy",
+      "https://tenant.example.test/payment-policy",
+      "/shipping-policy",
+      "https://tenant.example.test/page/return-policy",
+      "https://docs.example.test/terms-conditions",
+    ], editorial, {
+      legalRedirects: { "return-policy": "refund-policy" },
+      getPage: async ({ urlKey }) => {
+        lookups.push(urlKey);
+        if (urlKey === "payment-policy") return undefined;
+        return ["privacy-policy", "refund-policy"].includes(urlKey) ? [{ id: "2" }] : [];
+      },
+    });
+    assert.deepEqual(links.map((node) => node.props.href), [
+      "/contact-us",
+      "/page/privacy-policy?locale=es#datos",
+      "/privacy-policy",
+      "https://tenant.example.test/page/return-policy",
+      "https://docs.example.test/terms-conditions",
+    ]);
+    assert.deepEqual(lookups.sort(), ["payment-policy", "privacy-policy", "refund-policy", "shipping-policy", "terms-conditions"]);
+  }
+});
+
+test("a store with no public policies keeps the other footer links", async () => {
+  const links = await footer([
+    "/page/terms-conditions", "/page/privacy-policy", "/page/payment-policy",
+    "/page/shipping-policy", "/page/refund-policy", "/contact-us",
+  ], false, { getPage: async () => [] });
+  assert.deepEqual(links.map((node) => node.props.href), ["/contact-us"]);
+});
 
 test("legacy footer keeps external, deep locale path, query and fragment without final-segment stripping", async () => {
   const urls = ["https://docs.example.test/es/ayuda?from=footer#contacto", "/es/page/privacy-policy?locale=es&tag=one&tag=two#datos", "/page/about-us?locale=es", "/privacy-policy"];
