@@ -4,7 +4,10 @@ import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { legalPageAlias, legalPageDestination } from "@/utils/cms-links";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
-import { CUSTOMER_LINK_CONTEXT_HEADER, ORDER_LINK_PATH, PASSWORD_LINK_PATH, orderLoginDestination, storefrontCustomerLinksEnabled } from "@/utils/customer-links";
+import {
+  CUSTOMER_LINK_CONTEXT_HEADER, ORDER_LINK_PATH, PASSWORD_LINK_PATH, nativeCustomerFallback,
+  orderLoginDestination, privateLinkHeaders, storefrontCustomerLinksEnabled,
+} from "@/utils/customer-links";
 import { decodeTenantSession } from "@/utils/tenant-session";
 import { EXPERIENCE_CONTEXT_HEADER, isAnonymousStorefrontRead, publicStorefrontRead, retainExperience } from "@/lib/storefront-experience/request-context";
 import { closedStorefrontResponse } from "@/lib/storefront-experience/closed";
@@ -124,6 +127,7 @@ export async function proxy(request: NextRequest) {
     }
 
     let response: NextResponse | undefined;
+    const customerLinksEnabled = storefrontCustomerLinksEnabled();
     const contactPath = pathname === "/contact-us" || pathname === "/contact-us/send-mail";
     if (pathname === "/page/contact-us" && ["GET", "HEAD"].includes(request.method)) {
       return NextResponse.redirect(new URL(`/contact-us${request.nextUrl.search}`, request.url), 301);
@@ -172,7 +176,8 @@ export async function proxy(request: NextRequest) {
       // The receipt for orders handed off by Next is always rendered here.
       const stagedCheckout = experience.engine === "visual" && usesNextCheckoutForStagingQa(host);
       const classicLinkPath = [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
-      const useNative = contactPath || (experience.engine === "visual" && (!stagedCheckout || classicLinkPath) && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
+      const classicCustomerFallback = experience.engine === "next" && nativeCustomerFallback(pathname, request.method, customerLinksEnabled);
+      const useNative = contactPath || classicCustomerFallback || (experience.engine === "visual" && (!stagedCheckout || classicLinkPath) && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
       if (useNative) {
         // Native published previews keep the authenticated panel's fetch
         // marker after removing all incoming internal headers.
@@ -183,7 +188,10 @@ export async function proxy(request: NextRequest) {
         forwarded.set("x-jectstore-native-host", authority);
         // Laravel's published-theme resolver validates this exact request release.
         forwarded.set("x-jectstore-experience-pin", encodeExperiencePin(requestPinForExperience(experience, host), signingKey));
-        response = NextResponse.rewrite(nativeDestination(pathname, request.nextUrl.search), { request: { headers: forwarded } });
+        response = NextResponse.rewrite(nativeDestination(pathname, request.nextUrl.search), {
+          request: { headers: forwarded },
+          ...(classicCustomerFallback ? { headers: privateLinkHeaders } : {}),
+        });
       } else if (stagedCheckout) {
         response = NextResponse.next({ request: { headers: forwarded } });
       } else {
@@ -206,7 +214,7 @@ export async function proxy(request: NextRequest) {
     }
 
     const privateCustomerPath = pathname === PASSWORD_LINK_PATH || pathname.startsWith(ORDER_LINK_PATH + "/");
-    const customerResponse = storefrontCustomerLinksEnabled() && privateCustomerPath
+    const customerResponse = customerLinksEnabled && privateCustomerPath
       ? await (await import("@/utils/server/customer-link-proxy")).prepareCustomerLink(request, host, forwarded)
       : undefined;
     if (customerResponse) {
@@ -224,7 +232,7 @@ export async function proxy(request: NextRequest) {
     if (["/customer/login", "/customer/register"].includes(pathname)) {
       const token = process.env.NEXTAUTH_SECRET ? await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET, decode: (params) => decodeTenantSession(params, host) }) : null;
       if (token) {
-        const destination = pathname === "/customer/login" && storefrontCustomerLinksEnabled()
+        const destination = pathname === "/customer/login" && customerLinksEnabled
           ? orderLoginDestination(request.nextUrl.searchParams.get("returnTo"))
           : "/";
         const redirect = NextResponse.redirect(new URL(destination, request.url));

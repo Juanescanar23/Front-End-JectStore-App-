@@ -1450,3 +1450,60 @@ test("Storefront email links scrub signed order URLs and preserve the upstream l
   assert.equal(limited.headers.get("retry-after"), "37");
   assert.equal(limited.headers.get("cache-control"), "private, no-store");
 });
+
+test("Clásica sends legacy customer links and their native forms to Laravel while the new views are off", async (t) => {
+  const origin = await startHttpFixture(t, (_req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience()));
+  });
+  env(t, {
+    STOREFRONT_RUNTIME_SIGNING_KEY: KEY,
+    STOREFRONT_BACKEND_ORIGIN: origin,
+    STOREFRONT_NATIVE_ORIGIN: origin,
+    STOREFRONT_EXPERIENCES_ENABLED: "true",
+    STOREFRONT_EXPERIENCE_HOST_POLICY: "backend-registered",
+    STOREFRONT_CUSTOMER_LINKS_ENABLED: "false",
+    NEXTAUTH_SECRET: "",
+  });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", {
+    "@/lib/storefront-experience/runtime": runtime,
+    "@/utils/server/customer-link-proxy": { prepareCustomerLink: async () => undefined },
+  });
+  const request = (path, method = "GET") => proxy(new NextRequest(`https://${HOST}${path}`, {
+    method,
+    headers: { host: HOST, "x-jectstore-native-host": "other.example.test" },
+  }));
+
+  for (const [path, method] of [
+    ["/customer/reset-password/qa-fixture?email=qa%40example.test", "GET"],
+    ["/customer/reset-password/qa-fixture", "HEAD"],
+    ["/customer/reset-password", "POST"],
+    ["/customer/forgot-password?enlace=vencido", "GET"],
+    ["/customer/forgot-password", "POST"],
+    ["/customer/account/profile", "GET"],
+    ["/customer/account/orders", "GET"],
+    ["/customer/account/orders/view/137", "GET"],
+  ]) {
+    const response = await request(path, method);
+    assert.equal(response.headers.get("x-middleware-rewrite"), origin + path);
+    assert.equal(response.headers.get("x-middleware-request-x-jectstore-native-host"), HOST);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+
+  for (const [path, method] of [
+    ["/customer/login", "GET"],
+    ["/customer/register", "GET"],
+    ["/customer/forget-password", "GET"],
+    ["/customer/reset-password/save", "POST"],
+    ["/customer/account/orders/view/137", "POST"],
+  ]) {
+    assert.equal((await request(path, method)).headers.get("x-middleware-rewrite"), null);
+  }
+
+  process.env.STOREFRONT_CUSTOMER_LINKS_ENABLED = "true";
+  for (const path of ["/customer/reset-password/qa-fixture", "/customer/account/orders/view/137"]) {
+    assert.equal((await request(path)).headers.get("x-middleware-rewrite"), null);
+  }
+  assert.equal((await request("/customer/account/orders")).headers.get("x-middleware-rewrite"), origin + "/customer/account/orders");
+});
