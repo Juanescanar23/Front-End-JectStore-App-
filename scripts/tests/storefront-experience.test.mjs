@@ -984,10 +984,16 @@ test("Clásica forwards an optional published policy list from the experience to
     "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
     "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
   }).default;
-  for (const expected of [undefined, [], ["refund-policy", "return-policy"]]) {
-    const payload = experience(expected === undefined ? {} : { published_policies: expected });
+  for (const [input, expected] of [
+    [undefined, undefined],
+    [[1, 2], undefined],
+    [[1, "privacy-policy"], undefined],
+    [[], []],
+    [["REFUND-POLICY", "return-policy"], ["refund-policy", "return-policy"]],
+  ]) {
+    const payload = experience(input === undefined ? {} : { published_policies: input });
     current = runtime.parseStorefrontExperience(payload);
-    assert.equal(Object.hasOwn(current, "published_policies"), expected !== undefined);
+    assert.equal(Object.hasOwn(current, "published_policies"), expected !== undefined, JSON.stringify(input));
     const view = await layout({ children: null });
     const result = await shell(nodes(view, "StorefrontShell")[0].props);
     assert.deepEqual(nodes(result, "footer")[0].props.publishedPolicies, expected);

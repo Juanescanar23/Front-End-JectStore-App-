@@ -304,7 +304,8 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
   const brandColor = data.engine === "next" && document && brand_color_configured === true
     ? readBrandColor(brand_color) : null;
   const publishedPolicies = Array.isArray(published_policies)
-    ? published_policies.filter((slug): slug is string => typeof slug === "string").map((slug) => slug.toLowerCase())
+    && published_policies.every((slug): slug is string => typeof slug === "string")
+    ? published_policies.map((slug) => slug.toLowerCase())
     : undefined;
   return {
     ...experience, channel, document,
