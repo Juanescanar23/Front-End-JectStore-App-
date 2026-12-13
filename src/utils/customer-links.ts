@@ -1,5 +1,6 @@
 export const PASSWORD_LINK_PATH = "/customer/reset-password";
-export const ORDER_LINK_PATH = "/customer/account/orders/view";
+export const ORDER_LIST_PATH = "/customer/account/orders";
+export const ORDER_LINK_PATH = `${ORDER_LIST_PATH}/view`;
 export const PASSWORD_PROOF_COOKIE = "storefront_password_link";
 export const ORDER_PROOF_COOKIE = "storefront_order_link";
 export const CUSTOMER_LINK_CONTEXT_HEADER = "x-jectstore-customer-link-context";
@@ -12,6 +13,21 @@ export const privateLinkHeaders = {
 
 export function storefrontCustomerLinksEnabled() {
   return process.env.STOREFRONT_CUSTOMER_LINKS_ENABLED === "true";
+}
+
+export function nativeCustomerFallback(pathname: string, method: string, linksEnabled: boolean) {
+  const page = method === "GET" || method === "HEAD";
+  // Clásica has a new detail page but no order list.
+  if (pathname === ORDER_LIST_PATH) return page;
+  if (linksEnabled) return false;
+
+  if (pathname === "/customer/forgot-password") return page || method === "POST";
+  if (pathname === PASSWORD_LINK_PATH) return method === "POST";
+  return page && (
+    pathname === "/customer/account/profile"
+    || /^\/customer\/reset-password\/[^/]+$/.test(pathname)
+    || /^\/customer\/account\/orders\/view\/[^/]+$/.test(pathname)
+  );
 }
 
 export function orderLinkId(value: string) {
