@@ -72,6 +72,7 @@ export type StorefrontExperience = {
   continuity_advanced_from?: number | null;
   legal_redirect?: string | null;
   legal_redirects?: Record<string, unknown>;
+  published_policies?: readonly string[];
   social_links?: StorefrontSocialLinks;
 };
 
@@ -299,10 +300,18 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
     try { document = parseNextStorefrontDocument(data.document); }
     catch { throw new StorefrontExperienceError("document-contract"); }
   }
-  const { brand_color, brand_color_configured, social_links, ...experience } = data;
+  const { brand_color, brand_color_configured, social_links, published_policies, ...experience } = data;
   const brandColor = data.engine === "next" && document && brand_color_configured === true
     ? readBrandColor(brand_color) : null;
-  return { ...experience, channel, document, ...(social_links !== undefined ? { social_links: publicSocialLinks(social_links) } : {}), ...(brandColor ? { brand_color: brandColor } : {}) } as StorefrontExperience;
+  const publishedPolicies = Array.isArray(published_policies)
+    ? published_policies.filter((slug): slug is string => typeof slug === "string").map((slug) => slug.toLowerCase())
+    : undefined;
+  return {
+    ...experience, channel, document,
+    ...(social_links !== undefined ? { social_links: publicSocialLinks(social_links) } : {}),
+    ...(brandColor ? { brand_color: brandColor } : {}),
+    ...(publishedPolicies !== undefined ? { published_policies: publishedPolicies } : {}),
+  } as StorefrontExperience;
 }
 
 /** Configuration chooses the network destination. Request hosts only scope tenancy. */

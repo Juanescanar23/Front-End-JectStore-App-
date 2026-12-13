@@ -11,11 +11,12 @@ import { getStorefrontSeoPayload } from "@/utils/server/storefront-seo";
 import { storefrontSocialLabels, type StorefrontSocialLinks } from "@/lib/storefront-experience/runtime";
 import type { NextFooterSettings, NextHeaderSettings } from "@/lib/storefront-experience/document";
 
-export default async function Footer({ editorial, branding: editorialBranding, socialLinks = {}, legalRedirects }: {
+export default async function Footer({ editorial, branding: editorialBranding, socialLinks = {}, legalRedirects, publishedPolicies }: {
   editorial?: NextFooterSettings;
   branding?: NextHeaderSettings;
   socialLinks?: StorefrontSocialLinks;
   legalRedirects?: Record<string, unknown>;
+  publishedPolicies?: readonly string[];
 } = {}) {
   const skeleton =
     "w-full h-6 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700";
@@ -71,7 +72,12 @@ export default async function Footer({ editorial, branding: editorialBranding, s
                 </div>
               }
             >
-              <FooterMenu menu={menu?.footer_links || []} editorial={editorial?.columns} legalRedirects={legalRedirects} />
+              <FooterMenu
+                menu={menu?.footer_links || []}
+                editorial={editorial?.columns}
+                legalRedirects={legalRedirects}
+                publishedPolicies={publishedPolicies}
+              />
             </Suspense>
             <Subscribe editorial={editorial?.newsletter} />
           </div>

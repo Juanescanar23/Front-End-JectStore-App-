@@ -62,7 +62,7 @@ const canonicalLegalPages = new Map([
   ["return-policy", "refund-policy"],
 ]);
 
-// Policy slugs served by Laravel's public CMS resolver.
+// Policy slugs served by Laravel's public CMS resolver, including aliases.
 const policySlugs = new Set([
   "payment-policy", "privacy-policy", "refund-policy", "return-policy",
   "shipping-policy", "terms-conditions", "terms-of-use",
@@ -71,7 +71,6 @@ const policySlugs = new Set([
 export function storefrontPolicySlug(
   value: unknown,
   storefrontUrl: string | null,
-  redirects?: Record<string, unknown>,
 ): string | undefined {
   const href = resolveFooterHref(value);
   try {
@@ -84,11 +83,9 @@ export function storefrontPolicySlug(
     }
 
     const match = /^\/(?:page\/)?([^/]+)\/?$/.exec(pathname);
-    const slug = match && decodeURIComponent(match[1]);
-    if (!slug || !policySlugs.has(slug.toLowerCase())) return;
-
-    const canonical = canonicalLegalPages.get(slug);
-    return canonical && redirects?.[slug] === canonical ? canonical : slug;
+    if (!match) return;
+    const slug = decodeURIComponent(match[1]).toLowerCase();
+    return policySlugs.has(slug) ? slug : undefined;
   } catch {
     return;
   }

@@ -969,6 +969,31 @@ test("Clásica loads only an explicitly configured six-digit color from a real N
   assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: true, document: null, engine: "visual", base_key: "visual-debut" }).brand_color, undefined);
 });
 
+test("Clásica forwards an optional published policy list from the experience to the footer", async () => {
+  let current;
+  const layout = loadSource("src/app/(public)/layout.tsx", {
+    "@/components/layout/StorefrontShell": { default: "StorefrontShell", __esModule: true },
+    "@/lib/storefront-experience/server": { getStorefrontExperience: async () => current },
+    "@/utils/server/storefront-seo": { getStorefrontSeoPayload: async () => null },
+    "./error-context": { StorefrontErrorNameProvider: "StorefrontErrorNameProvider" },
+  }).default;
+  const shell = loadSource("src/components/layout/StorefrontShell.tsx", {
+    "next/headers": { headers: async () => new Headers() },
+    "./footer": { default: "footer", __esModule: true },
+    "./navbar": { default: "nav", __esModule: true },
+    "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
+    "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
+  }).default;
+  for (const expected of [undefined, [], ["refund-policy", "return-policy"]]) {
+    const payload = experience(expected === undefined ? {} : { published_policies: expected });
+    current = runtime.parseStorefrontExperience(payload);
+    assert.equal(Object.hasOwn(current, "published_policies"), expected !== undefined);
+    const view = await layout({ children: null });
+    const result = await shell(nodes(view, "StorefrontShell")[0].props);
+    assert.deepEqual(nodes(result, "footer")[0].props.publishedPolicies, expected);
+  }
+});
+
 test("the same storefront shell applies a readable action color in the public page and signed previews", async () => {
   const requestHeaders = new Headers();
   const shellMocks = {
