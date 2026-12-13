@@ -11,7 +11,13 @@ export default async function RootLayout({
 }) {
   const [experience, branding] = await Promise.all([getStorefrontExperience(), getStorefrontSeoPayload()]);
   return (
-    <StorefrontShell document={experience?.document} brandColor={experience?.brand_color} socialLinks={experience?.social_links} legalRedirects={experience?.legal_redirects}>
+    <StorefrontShell
+      document={experience?.document}
+      brandColor={experience?.brand_color}
+      socialLinks={experience?.social_links}
+      legalRedirects={experience?.legal_redirects}
+      publishedPolicies={experience?.published_policies}
+    >
       <StorefrontErrorNameProvider name={branding?.siteName ?? null}>
         {children}
       </StorefrontErrorNameProvider>

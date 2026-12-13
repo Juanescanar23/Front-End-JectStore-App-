@@ -32,19 +32,51 @@ function nodes(tree, type) {
   if (typeof tree.type === "function") return nodes(tree.type(tree.props), type);
   return [...(tree.type === type ? [tree] : []), ...nodes(tree.props.children, type)];
 }
-async function footer(urls, editorial = false) {
+async function footer(urls, editorial = false, { publishedPolicies, legalRedirects } = {}) {
   const Footer = load("src/components/layout/footer/FooterMenu.tsx", {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "@/components/common/StorefrontLink": interop("Link"),
-    "@/utils/type-guards": { isArray: Array.isArray },
+    "@/utils/type-guards": { isArray: (value) => Array.isArray(value) && value.length > 0 },
     "@/utils/helper": { safeParse: JSON.parse },
     "@/utils/theme-translation": { pickTranslationByLocale: (translations, locale) => translations.find((item) => item.localeCode === locale) },
     "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+    "@/utils/server/request-base-url": { getRequestBaseUrl: async () => "https://tenant.example.test" },
+    "@/utils/bagisto": { getPage: async () => assert.fail("Rendering the footer must not query a CMS page") },
   }).default;
   const columns = { column_1: urls.map((url, index) => ({ title: `Item ${index}`, url })), column_2: [], column_3: [] };
-  const tree = await Footer({ menu: [{ translations: [{ localeCode: "es", options: columns }] }], editorial: editorial ? columns : undefined });
+  const tree = await Footer({ menu: [{ translations: [{ localeCode: "es", options: columns }] }], editorial: editorial ? columns : undefined, legalRedirects, publishedPolicies });
   return nodes(tree, "Link");
 }
+
+test("legacy and editorial footers keep their links when the published list is absent", async () => {
+  const urls = ["/page/terms-conditions", "/page/privacy-policy", "/page/payment-policy",
+    "/page/shipping-policy", "/page/refund-policy", "/contact-us"];
+  for (const editorial of [false, true]) {
+    assert.deepEqual((await footer(urls, editorial)).map((node) => node.props.href), urls);
+  }
+});
+
+test("an empty published list hides all local policies and keeps other footer links", async () => {
+  const links = await footer([
+    "/page/terms-conditions", "/page/privacy-policy", "/page/payment-policy",
+    "/page/shipping-policy", "/page/refund-policy", "/page/terms-of-use",
+    "/return-policy", "/contact-us", "https://docs.example.test/terms-conditions",
+  ], false, { publishedPolicies: [] });
+  assert.deepEqual(links.map((node) => node.props.href), ["/contact-us", "https://docs.example.test/terms-conditions"]);
+});
+
+test("one published policy matches its listed slugs case-insensitively", async () => {
+  const canonical = "/page/ReFuNd-PoLiCy?locale=es#datos";
+  const alias = "https://tenant.example.test/page/RETURN-POLICY";
+  const contact = "/contact-us";
+  const urls = [canonical, alias, contact, "/page/TERMS-OF-USE", "/page/privacy-policy", "https://tenant.example.test/payment-policy"];
+  for (const editorial of [false, true]) {
+    const published = await footer(urls, editorial, { publishedPolicies: ["refund-policy"] });
+    assert.deepEqual(published.map((node) => node.props.href), [canonical, contact]);
+    const withAlias = await footer(urls, editorial, { publishedPolicies: ["refund-policy", "return-policy"] });
+    assert.deepEqual(withAlias.map((node) => node.props.href), [canonical, alias, contact]);
+  }
+});
 
 test("legacy footer keeps external, deep locale path, query and fragment without final-segment stripping", async () => {
   const urls = ["https://docs.example.test/es/ayuda?from=footer#contacto", "/es/page/privacy-policy?locale=es&tag=one&tag=two#datos", "/page/about-us?locale=es", "/privacy-policy"];
