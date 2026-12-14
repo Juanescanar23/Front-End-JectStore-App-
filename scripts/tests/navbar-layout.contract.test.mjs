@@ -90,6 +90,11 @@ test("navbar preserves long Unicode labels, branding, category limits, failure f
         const after = await renderNavbar(props);
         assert.equal(after.calls[0][2].publicCatalog, true);
         delete after.calls[0][2].publicCatalog;
+        const historicalMenu = nodes(before.tree, (node) => node.type === "ul")[0];
+        for (const link of nodes(historicalMenu, (node) => node.type === "Link")) {
+          assert.equal(link.props.prefetch, true);
+          link.props.prefetch = false;
+        }
         assert.deepEqual(semantics(after), semantics(before));
         const pinned = nodes(after.tree, (node) => Object.hasOwn(node.props ?? {}, "data-storefront-pinned"));
         assert.deepEqual(pinned.map((node) => [node.type, node.props["data-storefront-pinned"]]), [["header", ""]]);
@@ -108,6 +113,7 @@ test("navbar preserves long Unicode labels, branding, category limits, failure f
   for (const link of links) {
     assert.equal(link.props["aria-label"], `Ver productos de ${link.props.children}`);
     assert.equal(link.props.title, link.props.children);
+    assert.equal(link.props.prefetch, false);
   }
 });
 
@@ -161,7 +167,9 @@ test("editorial menus preserve exact destinations and keep even the first long l
     assert.ok(!tokens(item).has("first:flex-none"));
     assert.ok(!tokens(item).has("flex-1"), "Six long editorial links must shrink from content, not equal zero bases");
   }
-  assert.deepEqual(nodes(list, (node) => node.type === "Link").map((node) => node.props.href), editorial.menu_links.map((link) => link.url));
+  const links = nodes(list, (node) => node.type === "Link");
+  assert.deepEqual(links.map((link) => link.props.href), editorial.menu_links.map((link) => link.url));
+  assert.ok(links.every((link) => link.props.prefetch === false));
   const mobile = nodes(tree, (node) => node.type === "MobileMenu")[0];
   assert.deepEqual(mobile.props.menu.map((link) => link.href), editorial.menu_links.map((link) => link.url));
   assert.equal(nodes(tree, (node) => node.type === "Cart").length, 1);

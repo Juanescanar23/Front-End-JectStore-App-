@@ -798,7 +798,6 @@ test("the product preview only reports a recoverable problem to the opted-in pan
     "@utils/helper": {},
     "@utils/metadata": {},
     "@/providers/ReactQueryProvider": {},
-    "@components/theme/SpeculationRules": {},
     "@/app/portal/PortalShell": {},
     "@/utils/server/request-base-url": {},
     "@/utils/server/storefront-seo": {},

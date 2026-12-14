@@ -49,8 +49,7 @@ export default function AddToCartButton({
     <Link
       aria-disabled="true"
       aria-label={productName ? `Ver opciones de compra de ${productName}` : "Ver opciones de compra"}
-      rel="prefetch"
-      prefetch={true}
+      prefetch={false}
       className={clsx(buttonClasses, {
         "hover:opacity-90": true,
       })}
