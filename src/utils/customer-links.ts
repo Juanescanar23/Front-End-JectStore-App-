@@ -48,6 +48,12 @@ export function accountLoginDestination(value?: string | null) {
   return orderLinkId(value.slice(ORDER_LINK_PATH.length + 1)) ? value : "/";
 }
 
+export function customerAccountLoginPath(destination: string, expired = false) {
+  const params = new URLSearchParams({ returnTo: destination });
+  if (expired) params.set("sessionExpired", "1");
+  return `/customer/login?${params}`;
+}
+
 export function scopedLinkCookie(path: string, secure: boolean) {
   return { path, httpOnly: true, secure, sameSite: "lax" as const };
 }

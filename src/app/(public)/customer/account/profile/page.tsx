@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import AccountClearance from "@/components/customer/account/AccountClearance";
 import AccountError from "@/components/customer/account/AccountError";
 import { ProfileLoading } from "@/components/customer/account/AccountLoading";
 import CustomerProfile from "@/components/customer/account/CustomerProfile";
@@ -11,7 +12,9 @@ export const metadata = { title: "Mi perfil", robots: { index: false, follow: fa
 
 async function Profile({ accessToken, email }: { accessToken: string; email?: string | null }) {
   const [account, orders, branding] = await Promise.all([
-    readCustomerAccount(accessToken), readCustomerOrders(1, accessToken), getStorefrontSeoPayload(),
+    readCustomerAccount(accessToken, CUSTOMER_PROFILE_PATH),
+    readCustomerOrders(1, accessToken, CUSTOMER_PROFILE_PATH),
+    getStorefrontSeoPayload(),
   ]);
   if (!account) return <AccountError profile />;
   return <CustomerProfile account={account} sessionEmail={email} storeName={branding?.siteName} recentOrders={orders} />;
@@ -22,6 +25,7 @@ export default async function ProfilePage() {
   return (
     <Suspense fallback={<ProfileLoading />}>
       <Profile accessToken={accessToken} email={email} />
+      <AccountClearance />
     </Suspense>
   );
 }

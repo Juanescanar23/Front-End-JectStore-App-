@@ -16,7 +16,7 @@ const compiled = ts.transpileModule(source, {
   },
 }).outputText;
 
-test("the floating button clears visible product actions and account pagination", () => {
+test("the floating button follows visible product actions across streaming and layout changes", () => {
   let pathname = "/product/taza";
   const streamed = { getClientRects: () => [] };
   const hydrated = { getClientRects: () => [{}] };
@@ -26,7 +26,7 @@ test("the floating button clears visible product actions and account pagination"
   const anchor = { getBoundingClientRect: () => buttonRect };
   const observers = [];
   const updates = [];
-  let onMutation, onResize, cleanup, mutationDisconnected, sizeDisconnected, observedSelector;
+  let onMutation, onResize, cleanup, mutationDisconnected, sizeDisconnected;
   class IntersectionObserver {
     constructor(callback, { rootMargin }) {
       this.emit = (isIntersecting) => callback([{ isIntersecting, target: this.target }]);
@@ -46,7 +46,6 @@ test("the floating button clears visible product actions and account pagination"
     "react/jsx-runtime": { jsx: (element) => element, jsxs: (element) => element },
     "@/utils/customer-links": {
       ORDER_LINK_PATH: "/customer/account/orders/view",
-      ORDER_LIST_PATH: "/customer/account/orders",
       PASSWORD_LINK_PATH: "/customer/reset-password",
     },
   };
@@ -61,10 +60,7 @@ test("the floating button clears visible product actions and account pagination"
       body: {},
       documentElement: { clientWidth: 390, clientHeight: 844 },
       querySelector: () => groups[0],
-      querySelectorAll: (selector) => {
-        observedSelector = selector;
-        return groups;
-      },
+      querySelectorAll: () => groups,
     },
     window: { addEventListener() {}, removeEventListener() {} },
     MutationObserver: class {
@@ -109,13 +105,8 @@ test("the floating button clears visible product actions and account pagination"
   assert.equal(observers[2].disconnected, true);
 
   pathname = "/customer/account/orders";
-  assert.equal(fixtureModule.exports.default({ href: "https://wa.me" }), "a");
-  assert.equal(observers.length, 3);
   assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), "a");
-  assert.equal(observedSelector, '[role="navigation"][aria-label="Paginación"]');
-  observers[3].emit(true);
-  assert.equal(updates.at(-1), pathname);
-  cleanup();
+  assert.equal(observers.length, 3, "account pagination must not control WhatsApp visibility");
 
   pathname = "/customer/account/orders/view/1043";
   assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), null);

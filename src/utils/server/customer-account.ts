@@ -6,9 +6,10 @@ import { notFound, redirect } from "next/navigation";
 import { READ_CUSTOMER_ACCOUNT, READ_CUSTOMER_ORDERS } from "@/graphql/customer/storefront-links";
 import { createTenantAuthOptions } from "@/utils/auth";
 import { bagistoFetchNoSession } from "@/utils/bagisto";
-import { storefrontCustomerLinksEnabled } from "@/utils/customer-links";
+import { customerAccountLoginPath, storefrontCustomerLinksEnabled } from "@/utils/customer-links";
 import { requestHost } from "@/utils/request-host";
 import { logStorefrontReadFailure } from "./storefront-read-log";
+import { StorefrontSessionExpired } from "./storefront-http-error";
 import type { StorefrontOrder } from "./customer-links";
 
 export type CustomerAccount = {
@@ -49,29 +50,59 @@ export async function getCustomerAccountUser() {
 export async function requireCustomerAccountUser(destination: string) {
   if (!storefrontCustomerLinksEnabled()) notFound();
   const user = await getCustomerAccountUser();
-  if (!user) redirect(`/customer/login?returnTo=${encodeURIComponent(destination)}`);
+  if (!user) redirect(customerAccountLoginPath(destination));
   return user;
 }
 
-export async function readCustomerAccount(accessToken: string) {
+function assertAccountSessionActive(accessToken: string) {
+  const parts = accessToken.split(".");
+  if (parts.length !== 3) return;
+  let claims: { exp?: unknown } | null;
+  try {
+    claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    return;
+  }
+  // Laravel can return a null order list after token expiry. The claim only rejects an expired token.
+  if (typeof claims?.exp === "number" && Number.isFinite(claims.exp) && claims.exp <= Date.now() / 1000) {
+    throw new StorefrontSessionExpired();
+  }
+}
+
+function accountReadFailure(
+  operation: "ReadStorefrontCustomerAccount" | "ReadStorefrontCustomerOrders",
+  error: unknown,
+  destination?: string,
+) {
+  if (error instanceof StorefrontSessionExpired) {
+    if (destination) redirect(customerAccountLoginPath(destination, true));
+  } else {
+    logStorefrontReadFailure(operation, error);
+  }
+  return null;
+}
+
+export async function readCustomerAccount(accessToken: string, destination?: string) {
   const operationName = "ReadStorefrontCustomerAccount";
   try {
+    assertAccountSessionActive(accessToken);
     const { body } = await bagistoFetchNoSession<{ data: { accountInfo: CustomerAccount | null } }>({
       query: READ_CUSTOMER_ACCOUNT,
       operationName,
       headers: { Authorization: `Bearer ${accessToken}` },
+      recognizeSessionExpiry: true,
       cache: "no-store",
     });
     return body.data.accountInfo ?? null;
   } catch (error) {
-    logStorefrontReadFailure(operationName, error);
-    return null;
+    return accountReadFailure(operationName, error, destination);
   }
 }
 
-export async function readCustomerOrders(page: number, accessToken: string) {
+export async function readCustomerOrders(page: number, accessToken: string, destination?: string) {
   const operationName = "ReadStorefrontCustomerOrders";
   try {
+    assertAccountSessionActive(accessToken);
     const { body } = await bagistoFetchNoSession<{
       variables: { page: number };
       data: { readStorefrontCustomerOrders: CustomerOrders | null };
@@ -80,6 +111,7 @@ export async function readCustomerOrders(page: number, accessToken: string) {
       operationName,
       variables: { page },
       headers: { Authorization: `Bearer ${accessToken}` },
+      recognizeSessionExpiry: true,
       cache: "no-store",
     });
     const result = body.data.readStorefrontCustomerOrders;
@@ -88,7 +120,6 @@ export async function readCustomerOrders(page: number, accessToken: string) {
       || !Number.isInteger(result.lastPage) || result.lastPage < 1) return null;
     return result;
   } catch (error) {
-    logStorefrontReadFailure(operationName, error);
-    return null;
+    return accountReadFailure(operationName, error, destination);
   }
 }

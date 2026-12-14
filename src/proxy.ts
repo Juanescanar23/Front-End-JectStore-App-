@@ -5,7 +5,7 @@ import { getToken } from "next-auth/jwt";
 import { legalPageAlias, legalPageDestination } from "@/utils/cms-links";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
 import {
-  CUSTOMER_LINK_CONTEXT_HEADER, ORDER_LINK_PATH, PASSWORD_LINK_PATH, nativeCustomerFallback,
+  CUSTOMER_LINK_CONTEXT_HEADER, CUSTOMER_PROFILE_PATH, ORDER_LINK_PATH, ORDER_LIST_PATH, PASSWORD_LINK_PATH, nativeCustomerFallback,
   accountLoginDestination, isCustomerAccountPage, privateLinkHeaders, storefrontCustomerLinksEnabled,
 } from "@/utils/customer-links";
 import { decodeTenantSession } from "@/utils/tenant-session";
@@ -52,8 +52,11 @@ export async function proxy(request: NextRequest) {
     const authority = experienceRequestAuthority(request.headers.get("host"));
     const host = canonicalExperienceHost(authority);
     const forwarded = safeRequestHeaders(request.headers, host, request.nextUrl.protocol);
-    // Next compares the Server Action Origin with the forwarded authority, including its port.
-    forwarded.set("x-forwarded-host", authority);
+    const customerLinksEnabled = storefrontCustomerLinksEnabled();
+    // The account menu can open on any storefront page and its Server Action checks Origin.
+    if (customerLinksEnabled && request.method === "POST" && request.headers.has("next-action")) {
+      forwarded.set("x-forwarded-host", authority);
+    }
     if (pathname === "/sitemap.xml") {
       forwarded.delete("cookie");
       forwarded.delete("authorization");
@@ -129,7 +132,6 @@ export async function proxy(request: NextRequest) {
     }
 
     let response: NextResponse | undefined;
-    const customerLinksEnabled = storefrontCustomerLinksEnabled();
     const contactPath = pathname === "/contact-us" || pathname === "/contact-us/send-mail";
     if (pathname === "/page/contact-us" && ["GET", "HEAD"].includes(request.method)) {
       return NextResponse.redirect(new URL(`/contact-us${request.nextUrl.search}`, request.url), 301);
@@ -234,10 +236,13 @@ export async function proxy(request: NextRequest) {
 
     if (["/customer/login", "/customer/register"].includes(pathname)) {
       const token = process.env.NEXTAUTH_SECRET ? await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET, decode: (params) => decodeTenantSession(params, host) }) : null;
-      if (token) {
-        const destination = pathname === "/customer/login" && customerLinksEnabled
-          ? accountLoginDestination(request.nextUrl.searchParams.get("returnTo"))
-          : "/";
+      const destination = pathname === "/customer/login" && customerLinksEnabled
+        ? accountLoginDestination(request.nextUrl.searchParams.get("returnTo"))
+        : "/";
+      // Render the sign-in form even when NextAuth still holds Laravel's expired token.
+      const reauthenticating = request.nextUrl.searchParams.get("sessionExpired") === "1"
+        && (destination === CUSTOMER_PROFILE_PATH || destination === ORDER_LIST_PATH || destination.startsWith(`${ORDER_LIST_PATH}?page=`));
+      if (token && !reauthenticating) {
         const redirect = NextResponse.redirect(new URL(destination, request.url));
         for (const cookie of response?.cookies.getAll() || []) redirect.cookies.set(cookie);
         return redirect;

@@ -23,6 +23,11 @@ export class StorefrontOperationRejected extends Error {
   readonly name = "StorefrontOperationRejected";
 }
 
+/** An authenticated storefront read requires a fresh customer session. */
+export class StorefrontSessionExpired extends Error {
+  readonly name = "StorefrontSessionExpired";
+}
+
 /** HTTP failures are distinct from commercial GraphQL errors in a 200 body. */
 export function assertStorefrontHttpResponse(response: Response): void {
   if (response.status === 429) {

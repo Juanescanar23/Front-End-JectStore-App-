@@ -1389,6 +1389,73 @@ test("Clásica account reads use the approved document and the current buyer's t
   assert.deepEqual(calls.map(({ headers, cache }) => [headers.Authorization, cache]), Array(2).fill(["Bearer test-buyer", "no-store"]));
 });
 
+test("Clásica sends an active Next session back to sign-in when its Laravel token expires", async (t) => {
+  env(t, { STOREFRONT_CUSTOMER_LINKS_ENABLED: "true" });
+  const { StorefrontSessionExpired } = loadSource("src/utils/server/storefront-http-error.ts");
+  const redirects = { redirect: (destination) => { throw new Error(destination); } };
+  let accessToken = "opaque-customer-token";
+  let failures = true;
+  let calls = 0;
+  const customerAccount = loadSource("src/utils/server/customer-account.ts", {
+    "@/utils/auth": { createTenantAuthOptions: () => ({}) },
+    "next-auth": { getServerSession: async () => ({ user: { accessToken } }) },
+    "next/headers": { headers: async () => new Headers({ host: HOST }) },
+    "next/navigation": redirects,
+    "./storefront-http-error": { StorefrontSessionExpired },
+    "@/utils/bagisto": {
+      bagistoFetchNoSession: async ({ recognizeSessionExpiry }) => {
+        assert.equal(recognizeSessionExpiry, true);
+        calls++;
+        throw failures ? new StorefrontSessionExpired() : new Error("Temporary backend failure");
+      },
+    },
+    "./storefront-read-log": { logStorefrontReadFailure() {} },
+  });
+  const mocks = {
+    "next/navigation": redirects,
+    "@/utils/server/customer-account": customerAccount,
+    "@/utils/server/storefront-seo": { getStorefrontSeoPayload: async () => null },
+    "@/components/customer/account/AccountClearance": () => null,
+    "@/components/customer/account/AccountError": () => null,
+    "@/components/customer/account/AccountLoading": { ProfileLoading: () => null, OrdersLoading: () => null },
+    "@/components/customer/account/CustomerProfile": () => null,
+    "@/components/customer/account/CustomerOrders": { CustomerOrders: () => null },
+  };
+  const profile = loadSource("src/app/(public)/customer/account/profile/page.tsx", mocks).default;
+  const orders = loadSource("src/app/(public)/customer/account/orders/page.tsx", mocks).default;
+  const orderPage = () => orders({ searchParams: Promise.resolve({ page: "3" }) });
+  const renderRead = async (renderPage) => {
+    const children = (await renderPage()).props.children;
+    const read = Array.isArray(children) ? children[0] : children;
+    return read.type(read.props);
+  };
+  await assert.rejects(renderRead(profile), { message: "/customer/login?returnTo=%2Fcustomer%2Faccount%2Fprofile&sessionExpired=1" });
+  await assert.rejects(renderRead(orderPage), { message: "/customer/login?returnTo=%2Fcustomer%2Faccount%2Forders%3Fpage%3D3&sessionExpired=1" });
+
+  const before = calls;
+  const expiredClaims = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1 })).toString("base64url");
+  accessToken = `fixture.${expiredClaims}.fixture`;
+  await assert.rejects(renderRead(orderPage), { message: "/customer/login?returnTo=%2Fcustomer%2Faccount%2Forders%3Fpage%3D3&sessionExpired=1" });
+  assert.equal(calls, before, "do not send a Laravel token already past its expiry");
+
+  accessToken = "opaque-customer-token";
+  failures = false;
+  assert.equal((await renderRead(orderPage)).type, mocks["@/components/customer/account/AccountError"]);
+});
+
+test("Clásica renders reauthentication without redirecting the active Next session in a loop", async (t) => {
+  env(t, { STOREFRONT_CUSTOMER_LINKS_ENABLED: "true", STOREFRONT_EXPERIENCES_ENABLED: "false", NEXTAUTH_SECRET: KEY });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", { "next-auth/jwt": { getToken: async () => ({ accessToken: "expired" }) } });
+  const request = (search) => proxy(new NextRequest(`https://${HOST}/customer/login?${search}`, { headers: { host: HOST } }));
+  const params = new URLSearchParams({ returnTo: "/customer/account/orders?page=3", sessionExpired: "1" });
+  assert.equal((await request(params)).headers.get("location"), null);
+  assert.equal((await request(new URLSearchParams({ returnTo: "/customer/account/profile" }))).headers.get("location"), `https://${HOST}/customer/account/profile`);
+  assert.equal((await request(new URLSearchParams({ returnTo: "//outside.example/", sessionExpired: "1" }))).headers.get("location"), `https://${HOST}/`);
+  process.env.STOREFRONT_CUSTOMER_LINKS_ENABLED = "false";
+  assert.equal((await request(params)).headers.get("location"), `https://${HOST}/`);
+});
+
 test("Clásica renders actual account data and hides missing values and reference examples", () => {
   const { createElement } = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
@@ -1597,9 +1664,16 @@ test("Clásica sends legacy customer links and their native forms to Laravel whi
   ]) {
     assert.equal((await request(path)).headers.get("x-middleware-rewrite"), null);
   }
-  const action = await proxy(new NextRequest(`http://${HOST}:3745/customer/account/profile`, {
-    method: "POST",
-    headers: { host: `${HOST}:3745`, origin: `http://${HOST}:3745`, "x-forwarded-host": "other.example.test" },
-  }));
-  assert.equal(action.headers.get("x-middleware-request-x-forwarded-host"), `${HOST}:3745`);
+  const forwardedAuthority = async (method, action = {}) => {
+    const response = await proxy(new NextRequest(`http://${HOST}:3745/customer/account/profile`, {
+      method,
+      headers: { host: `${HOST}:3745`, origin: `http://${HOST}:3745`, "x-forwarded-host": "other.example.test", ...action },
+    }));
+    return response.headers.get("x-middleware-request-x-forwarded-host");
+  };
+  assert.equal(await forwardedAuthority("GET"), HOST);
+  assert.equal(await forwardedAuthority("POST"), HOST);
+  assert.equal(await forwardedAuthority("POST", { "next-action": "fixture-action" }), `${HOST}:3745`);
+  process.env.STOREFRONT_CUSTOMER_LINKS_ENABLED = "false";
+  assert.equal(await forwardedAuthority("POST", { "next-action": "fixture-action" }), HOST);
 });
