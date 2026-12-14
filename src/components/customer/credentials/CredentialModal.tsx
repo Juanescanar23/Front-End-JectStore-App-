@@ -19,18 +19,28 @@ import { logoutAction } from "@utils/actions";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { clearUser } from "@/store/slices/user-slice";
 import { clearCart } from "@/store/slices/cart-slice";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import { useEffect, useState } from "react";
+import { CUSTOMER_PROFILE_PATH, ORDER_LIST_PATH } from "@/utils/customer-links";
+import { readAccountMenuName } from "../account/actions";
 
+const accountLinks = [
+  { href: ORDER_LIST_PATH, label: "Mis pedidos" },
+  { href: CUSTOMER_PROFILE_PATH, label: "Mi perfil" },
+];
 
 export default function CredentialModal({
   children,
   className,
   onClick,
   onClose: onCloseProp,
+  accountLinksEnabled = false,
 }: {
   children?: React.ReactNode;
   className?: string;
   onClick?: () => void;
   onClose?: () => void;
+  accountLinksEnabled?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -61,7 +71,18 @@ export default function CredentialModal({
 
   const { user } = useAppSelector((state) => state.user);
   const session = { user };
-  const accountName = user?.name?.trim();
+  const [profile, setProfile] = useState<{ userId: string; name: string | null }>();
+  const userId = user?.id;
+  useEffect(() => {
+    if (!accountLinksEnabled || !isOpen || !userId) return;
+    let active = true;
+    void readAccountMenuName().catch(() => null).then((name) => {
+      if (active) setProfile({ userId, name });
+    });
+    return () => { active = false; };
+  }, [accountLinksEnabled, isOpen, userId]);
+
+  const accountName = accountLinksEnabled ? (profile?.userId === userId ? profile?.name : null) : user?.name?.trim();
   const accountEmail = user?.email?.trim();
   const accountTitle = accountName || accountEmail;
   const showAccountEmail =
@@ -109,17 +130,17 @@ export default function CredentialModal({
                   isBordered
                   showFallback
                   color="default"
-                  icon={<OpenAuth className={clsx(isDesktop ? "h-8" : "h-12 w-12")} />}
+                  icon={<OpenAuth className={clsx(isDesktop ? "h-8" : "h-12 w-12", accountLinksEnabled && "text-white")} />}
                   size={isDesktop ? "md" : "lg"}
                   className={clsx(!isDesktop && "h-24 w-24 text-large")}
                 />
                 {accountTitle && (
-                  <div className={clsx("flex flex-col justify-center", !isDesktop ? "items-center gap-1" : "items-start")}>
-                    <h4 className={clsx("leading-none dark:text-white", isDesktop ? "font-semibold text-default-500 text-small" : "text-xl font-bold text-black")}>
+                  <div className={clsx("flex flex-col justify-center", !isDesktop ? "items-center gap-1" : "items-start", accountLinksEnabled && "min-w-0")}>
+                    <h4 className={clsx("leading-none dark:text-white", isDesktop ? "font-semibold text-default-500 text-small" : "text-xl font-bold text-black", accountLinksEnabled && "[overflow-wrap:anywhere]")}>
                       {accountTitle}
                     </h4>
                     {showAccountEmail && (
-                      <h5 className={clsx("tracking-tight dark:text-white", isDesktop ? "text-default-500 text-small" : "text-sm text-gray-500")}>
+                      <h5 className={clsx("tracking-tight dark:text-white", isDesktop ? "text-default-500 text-small" : "text-sm text-gray-500", accountLinksEnabled && "[overflow-wrap:anywhere]")}>
                         {accountEmail}
                       </h5>
                     )}
@@ -127,20 +148,43 @@ export default function CredentialModal({
                 )}
               </div>
 
-              <p className={clsx("text-default-500 dark:text-white", isDesktop ? "text-small pl-px" : "text-center mt-2")}>
+              {!accountLinksEnabled && <p className={clsx("text-default-500 dark:text-white", isDesktop ? "text-small pl-px" : "text-center mt-2")}>
                 Gestiona tu carrito y pedidos
                 <span aria-label="confeti" className="px-2" role="img">
                   🎉
                 </span>
-              </p>
+              </p>}
             </div>
           </header>
+
+          {accountLinksEnabled && (
+            <nav aria-label="Tu cuenta">
+              <ul className="divide-y divide-sf-border border-t border-b border-sf-border">
+                {accountLinks.map(({ href, label }) => (
+                  <li key={href}>
+                    <Link
+                      className="flex items-center justify-between gap-3 py-3 text-base font-medium text-sf-content focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2"
+                      href={href}
+                      prefetch={false}
+                      onClick={onClose}
+                      aria-current={pathname === href ? "page" : undefined}
+                    >
+                      {label}
+                      <ChevronRightIcon className="h-5 w-5 shrink-0 text-sf-muted" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
 
           <footer>
             <form onSubmit={handleSubmit(onSubmit)} className={clsx(!isDesktop && "flex justify-center")}>
               <button
                 className={clsx(
-                  "rounded-full bg-gray-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:focus:ring-gray-700",
+                  accountLinksEnabled
+                    ? "rounded-full bg-gray-800 px-5 py-3 text-sm font-medium text-white hover:bg-gray-900 dark:bg-gray-800 dark:hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2"
+                    : "rounded-full bg-gray-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-900 focus:outline-none focus:ring-4 focus:ring-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700 dark:focus:ring-gray-700",
                   isSubmitting ? " cursor-not-allowed" : " cursor-pointer",
                   isDesktop ? "w-full" : "w-40 min-w-[150px] mt-2"
                 )}
@@ -233,8 +277,8 @@ export default function CredentialModal({
             {children ? children : <OpenAuth />}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="min-w-[300px] px-4">
-          {innerContent(() => onOpenChange())}
+        <PopoverContent className="min-w-[300px] px-4" aria-label={accountLinksEnabled ? "Tu cuenta" : undefined}>
+          {innerContent(() => handleOpenChange(false))}
         </PopoverContent>
       </Popover>
     );

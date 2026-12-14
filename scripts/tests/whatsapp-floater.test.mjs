@@ -16,7 +16,7 @@ const compiled = ts.transpileModule(source, {
   },
 }).outputText;
 
-test("the floating button follows visible product actions across streaming and layout changes", () => {
+test("the floating button clears visible product actions and account pagination", () => {
   let pathname = "/product/taza";
   const streamed = { getClientRects: () => [] };
   const hydrated = { getClientRects: () => [{}] };
@@ -26,7 +26,7 @@ test("the floating button follows visible product actions across streaming and l
   const anchor = { getBoundingClientRect: () => buttonRect };
   const observers = [];
   const updates = [];
-  let onMutation, onResize, cleanup, mutationDisconnected, sizeDisconnected;
+  let onMutation, onResize, cleanup, mutationDisconnected, sizeDisconnected, observedSelector;
   class IntersectionObserver {
     constructor(callback, { rootMargin }) {
       this.emit = (isIntersecting) => callback([{ isIntersecting, target: this.target }]);
@@ -46,6 +46,7 @@ test("the floating button follows visible product actions across streaming and l
     "react/jsx-runtime": { jsx: (element) => element, jsxs: (element) => element },
     "@/utils/customer-links": {
       ORDER_LINK_PATH: "/customer/account/orders/view",
+      ORDER_LIST_PATH: "/customer/account/orders",
       PASSWORD_LINK_PATH: "/customer/reset-password",
     },
   };
@@ -60,7 +61,10 @@ test("the floating button follows visible product actions across streaming and l
       body: {},
       documentElement: { clientWidth: 390, clientHeight: 844 },
       querySelector: () => groups[0],
-      querySelectorAll: () => groups,
+      querySelectorAll: (selector) => {
+        observedSelector = selector;
+        return groups;
+      },
     },
     window: { addEventListener() {}, removeEventListener() {} },
     MutationObserver: class {
@@ -103,6 +107,15 @@ test("the floating button follows visible product actions across streaming and l
   assert.equal(mutationDisconnected, true);
   assert.equal(sizeDisconnected, true);
   assert.equal(observers[2].disconnected, true);
+
+  pathname = "/customer/account/orders";
+  assert.equal(fixtureModule.exports.default({ href: "https://wa.me" }), "a");
+  assert.equal(observers.length, 3);
+  assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), "a");
+  assert.equal(observedSelector, '[role="navigation"][aria-label="Paginación"]');
+  observers[3].emit(true);
+  assert.equal(updates.at(-1), pathname);
+  cleanup();
 
   pathname = "/customer/account/orders/view/1043";
   assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), null);

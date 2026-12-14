@@ -6,7 +6,7 @@ import { legalPageAlias, legalPageDestination } from "@/utils/cms-links";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
 import {
   CUSTOMER_LINK_CONTEXT_HEADER, ORDER_LINK_PATH, PASSWORD_LINK_PATH, nativeCustomerFallback,
-  orderLoginDestination, privateLinkHeaders, storefrontCustomerLinksEnabled,
+  accountLoginDestination, isCustomerAccountPage, privateLinkHeaders, storefrontCustomerLinksEnabled,
 } from "@/utils/customer-links";
 import { decodeTenantSession } from "@/utils/tenant-session";
 import { EXPERIENCE_CONTEXT_HEADER, isAnonymousStorefrontRead, publicStorefrontRead, retainExperience } from "@/lib/storefront-experience/request-context";
@@ -52,6 +52,8 @@ export async function proxy(request: NextRequest) {
     const authority = experienceRequestAuthority(request.headers.get("host"));
     const host = canonicalExperienceHost(authority);
     const forwarded = safeRequestHeaders(request.headers, host, request.nextUrl.protocol);
+    // Next compares the Server Action Origin with the forwarded authority, including its port.
+    forwarded.set("x-forwarded-host", authority);
     if (pathname === "/sitemap.xml") {
       forwarded.delete("cookie");
       forwarded.delete("authorization");
@@ -175,7 +177,8 @@ export async function proxy(request: NextRequest) {
       forwarded.set("x-jectstore-experience-revision", String(experience.published_revision_id ?? 0));
       // The receipt for orders handed off by Next is always rendered here.
       const stagedCheckout = experience.engine === "visual" && usesNextCheckoutForStagingQa(host);
-      const classicLinkPath = [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
+      const classicLinkPath = isCustomerAccountPage(pathname)
+        || [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
       const classicCustomerFallback = experience.engine === "next" && nativeCustomerFallback(pathname, request.method, customerLinksEnabled);
       const useNative = contactPath || classicCustomerFallback || (experience.engine === "visual" && (!stagedCheckout || classicLinkPath) && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
       if (useNative) {
@@ -233,7 +236,7 @@ export async function proxy(request: NextRequest) {
       const token = process.env.NEXTAUTH_SECRET ? await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET, decode: (params) => decodeTenantSession(params, host) }) : null;
       if (token) {
         const destination = pathname === "/customer/login" && customerLinksEnabled
-          ? orderLoginDestination(request.nextUrl.searchParams.get("returnTo"))
+          ? accountLoginDestination(request.nextUrl.searchParams.get("returnTo"))
           : "/";
         const redirect = NextResponse.redirect(new URL(destination, request.url));
         for (const cookie of response?.cookies.getAll() || []) redirect.cookies.set(cookie);

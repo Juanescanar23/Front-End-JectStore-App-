@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FC } from "react";
-import { ORDER_LINK_PATH, PASSWORD_LINK_PATH } from "@/utils/customer-links";
+import { ORDER_LINK_PATH, ORDER_LIST_PATH, PASSWORD_LINK_PATH } from "@/utils/customer-links";
 
 type Props = {
   href?: string | null;
@@ -17,13 +17,18 @@ const FloatingWhatsAppButton: FC<Props> = ({ href, hideOnCustomerEmailLinks }) =
 
   useEffect(() => {
     const anchor = link.current;
-    if (!anchor || !pathname?.startsWith("/product/")) return;
+    const controls = pathname?.startsWith("/product/")
+      ? "[data-product-actions]"
+      : hideOnCustomerEmailLinks && pathname === ORDER_LIST_PATH
+        ? '[role="navigation"][aria-label="Paginación"]'
+        : null;
+    if (!anchor || !controls) return;
 
     let intersection: IntersectionObserver | undefined;
     let observedActions: Element | undefined;
     let observedMargin = "";
     const observe = () => {
-      const actions = [...document.querySelectorAll("[data-product-actions]")]
+      const actions = [...document.querySelectorAll(controls)]
         .find((action) => action.getClientRects().length > 0);
       if (!actions) {
         if (observedActions) {
@@ -69,7 +74,7 @@ const FloatingWhatsAppButton: FC<Props> = ({ href, hideOnCustomerEmailLinks }) =
       intersection = undefined;
       window.removeEventListener("resize", observe);
     };
-  }, [href, pathname]);
+  }, [hideOnCustomerEmailLinks, href, pathname]);
 
   if (!href || (hideOnCustomerEmailLinks && [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some(
     (prefix) => pathname === prefix || pathname?.startsWith(prefix + "/"),

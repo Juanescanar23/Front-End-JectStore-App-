@@ -1353,14 +1353,103 @@ test("staging checkout override accepts only one registered style of QA hostname
   assert.equal(runtime.usesNextCheckoutForStagingQa(qa), false);
 });
 
-test("Storefront email links only return to a local numeric order route", () => {
-  const { orderLoginDestination, ORDER_LINK_PATH, storefrontCustomerLinksEnabled } = loadSource("src/utils/customer-links");
-  assert.equal(orderLoginDestination(`${ORDER_LINK_PATH}/1043`), `${ORDER_LINK_PATH}/1043`);
+test("Storefront sign-in only returns to an approved account route", () => {
+  const { accountLoginDestination, CUSTOMER_PROFILE_PATH, ORDER_LIST_PATH, ORDER_LINK_PATH, storefrontCustomerLinksEnabled } = loadSource("src/utils/customer-links");
+  for (const path of [CUSTOMER_PROFILE_PATH, ORDER_LIST_PATH, `${ORDER_LIST_PATH}?page=2`, `${ORDER_LINK_PATH}/1043`]) {
+    assert.equal(accountLoginDestination(path), path);
+  }
   for (const value of [
     null, "//outside.example/path", "/\\outside.example", `${ORDER_LINK_PATH}/../../checkout`,
     `${ORDER_LINK_PATH}/1?token=redacted`, `${ORDER_LINK_PATH}/2147483648`, `${ORDER_LINK_PATH}/0`,
-  ]) assert.equal(orderLoginDestination(value), "/");
+    `${ORDER_LIST_PATH}?page=0`, `${ORDER_LIST_PATH}?page=2&returnTo=//outside.example`,
+    `${CUSTOMER_PROFILE_PATH}/edit`,
+  ]) assert.equal(accountLoginDestination(value), "/");
   assert.equal(typeof storefrontCustomerLinksEnabled(), "boolean");
+});
+
+test("Clásica account reads use the approved document and the current buyer's token", async () => {
+  const calls = [];
+  const { readCustomerAccount, readCustomerOrders } = loadSource("src/utils/server/customer-account", {
+    "@/utils/auth": {},
+    "@/utils/bagisto": { bagistoFetchNoSession: async (request) => {
+      calls.push(request);
+      return { body: { data: {
+        accountInfo: { firstName: "QA", lastName: "Compradora" },
+        readStorefrontCustomerOrders: { total: 11, currentPage: 2, lastPage: 2, orders: [] },
+      } } };
+    } },
+  });
+  assert.equal((await readCustomerAccount("test-buyer")).firstName, "QA");
+  assert.equal((await readCustomerOrders(2, "test-buyer")).currentPage, 2);
+  const { print, parse } = require("graphql");
+  const [profile, orders] = calls.map((call) => ({ ...call, query: print(parse(call.query)) }));
+  assert.match(profile.query, /query ReadStorefrontCustomerAccount\s*{\s*accountInfo\s*{\s*firstName\s*lastName\s*email\s*phone/);
+  assert.match(orders.query, /query ReadStorefrontCustomerOrders\(\$page: Int!\)\s*{\s*readStorefrontCustomerOrders\(page: \$page\)\s*{\s*total\s*currentPage\s*lastPage\s*orders\s*{\s*id\s*number\s*createdAt\s*stage\s*total\s*currencyCode\s*items\s*{\s*name\s*quantity/);
+  assert.deepEqual(orders.variables, { page: 2 });
+  assert.deepEqual(calls.map(({ headers, cache }) => [headers.Authorization, cache]), Array(2).fill(["Bearer test-buyer", "no-store"]));
+});
+
+test("Clásica renders actual account data and hides missing values and reference examples", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { formatStorefrontPrice } = loadSource("src/utils/storefront-money");
+  const mocks = {
+    "../order/OrderDetails.module.css": { order: "order" },
+    "./OrderDetails.module.css": { order: "order" },
+    "@/components/common/StorefrontLink": { default: ({ children, href, className }) => createElement("a", { href, className }, children), __esModule: true },
+    "@/components/catalog/Pagination": { default: ({ currentPage, lastPage }) => createElement("nav", null, `${currentPage + 1}/${lastPage}`), __esModule: true },
+    "@/components/theme/ui/Price": { Price: ({ amount, currencyCode, className }) => createElement("p", { className }, formatStorefrontPrice(amount, currencyCode, "es-CO")) },
+    "@/components/theme/ui/grid/Tile": {},
+    "@/utils/constants": {},
+    "@/utils/auth": {},
+    "@/utils/bagisto": {},
+    "./actions": {},
+    "next/navigation": { useRouter: () => ({}) },
+  };
+  const { default: Profile } = loadSource("src/components/customer/account/CustomerProfile", mocks);
+  const { CustomerOrders } = loadSource("src/components/customer/account/CustomerOrders", mocks);
+  const { default: AccountError } = loadSource("src/components/customer/account/AccountError", mocks);
+  const { OrdersLoading, ProfileLoading } = loadSource("src/components/customer/account/AccountLoading", mocks);
+  const order = {
+    id: 18, number: "QA18", stage: "ENVIADO", createdAt: "2026-12-14T23:10:00-05:00", total: "54500", currencyCode: "COP",
+    items: [{ name: "QA Primero", quantity: 2 }, { name: "QA Segundo", quantity: 1 }, { name: "QA Tercero" }, { name: " " }],
+  };
+  const data = { orders: [order, { id: 19, number: "QA19" }], total: 12, currentPage: 2, lastPage: 2 };
+  const profile = renderToStaticMarkup(createElement(Profile, {
+    account: { firstName: "QA", lastName: "Compradora" },
+    sessionEmail: "buyer@example.test", storeName: "QA Café", recentOrders: data,
+  }));
+  assert.match(profile, /Hola, QA\. Estos son tus datos en QA Café\./);
+  assert.match(profile, /QA Compradora/);
+  assert.match(profile, /buyer@example\.test/);
+  assert.match(profile, /Cambiar contraseña/);
+  assert.match(profile, /12 pedidos en total/);
+  assert.doesNotMatch(profile, /Teléfono|QA Primero/);
+
+  const orders = renderToStaticMarkup(createElement(CustomerOrders, { data, storeName: "QA Café" }));
+  assert.match(orders, /href="\/customer\/account\/orders\/view\/18"/);
+  assert.match(orders, /Pedido #QA18/);
+  assert.match(orders, /14 de diciembre de 2026/);
+  assert.match(orders, /QA Primero \(2\), QA Segundo y 1 producto más/);
+  assert.match(orders, /Enviado/);
+  assert.match(orders, /54\.500/);
+  assert.match(orders, /<nav>2\/2<\/nav>/);
+  assert.doesNotMatch(orders, /QA Tercero|NaN|undefined/);
+  const empty = renderToStaticMarkup(createElement(CustomerOrders, {
+    data: { orders: [], total: 0, currentPage: 1, lastPage: 1 },
+  }));
+  assert.match(empty, /Todavía no tienes pedidos\./);
+  assert.doesNotMatch(empty, /Aquí verás cada compra|<nav/);
+
+  const states = [createElement(AccountError), createElement(AccountError, { profile: true }),
+    createElement(OrdersLoading), createElement(ProfileLoading), createElement(Profile, { account: {}, recentOrders: null })];
+  const examples = /Camila|María Fernanda|Torres|Restrepo Villegas|ejemplo\.com|cafeteriaslosandes\.com\.co|300 555 0144|Tienda Demo|Pedido #(?:104[234]|997|952|903|861|812|770|724)\b|Café (?:Huila|Nariño)|Taza esmaltada|Finca La Esperanza|Prensa francesa|Molino manual|19 de noviembre de 2026|23 pedidos|117\.000|Revisión ·/;
+  for (const html of [profile, orders, empty, ...states.map((view) => renderToStaticMarkup(view))]) {
+    assert.doesNotMatch(html, examples);
+  }
+  for (const filename of ["AccountLayout", "AccountError", "AccountLoading", "ChangePassword", "CustomerProfile", "CustomerOrders"]) {
+    assert.doesNotMatch(readFileSync(resolve(root, `src/components/customer/account/${filename}.tsx`), "utf8"), examples);
+  }
 });
 
 test("Storefront email links keep guest and customer order operations distinct", async () => {
@@ -1479,8 +1568,9 @@ test("Clásica sends legacy customer links and their native forms to Laravel whi
     ["/customer/reset-password", "POST"],
     ["/customer/forgot-password?enlace=vencido", "GET"],
     ["/customer/forgot-password", "POST"],
+    ["/customer/account", "GET"],
     ["/customer/account/profile", "GET"],
-    ["/customer/account/orders", "GET"],
+    ["/customer/account/orders?page=2", "GET"],
     ["/customer/account/orders/view/137", "GET"],
   ]) {
     const response = await request(path, method);
@@ -1501,8 +1591,15 @@ test("Clásica sends legacy customer links and their native forms to Laravel whi
   }
 
   process.env.STOREFRONT_CUSTOMER_LINKS_ENABLED = "true";
-  for (const path of ["/customer/reset-password/qa-fixture", "/customer/account/orders/view/137"]) {
+  for (const path of [
+    "/customer/reset-password/qa-fixture", "/customer/account/orders/view/137",
+    "/customer/account", "/customer/account/profile", "/customer/account/orders?page=2",
+  ]) {
     assert.equal((await request(path)).headers.get("x-middleware-rewrite"), null);
   }
-  assert.equal((await request("/customer/account/orders")).headers.get("x-middleware-rewrite"), origin + "/customer/account/orders");
+  const action = await proxy(new NextRequest(`http://${HOST}:3745/customer/account/profile`, {
+    method: "POST",
+    headers: { host: `${HOST}:3745`, origin: `http://${HOST}:3745`, "x-forwarded-host": "other.example.test" },
+  }));
+  assert.equal(action.headers.get("x-middleware-request-x-forwarded-host"), `${HOST}:3745`);
 });

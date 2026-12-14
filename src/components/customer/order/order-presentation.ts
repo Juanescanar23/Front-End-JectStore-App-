@@ -1,7 +1,7 @@
 import type { StorefrontOrder } from "@/utils/server/customer-links";
 import type { OrderDetailsProps } from "./OrderDetails";
 
-function orderDate(value: string | null, style: "date" | "day-month" | "date-time") {
+export function orderDate(value: string | null, style: "date" | "day-month" | "date-time") {
   if (!value) return undefined;
   // Display the local date/time given by Laravel's ISO offset without using the Next host's time zone.
   const local = new Date(value.replace(/(?:Z|[+-]\d{2}:\d{2})$/, "Z"));

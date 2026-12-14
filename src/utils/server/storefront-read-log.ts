@@ -6,6 +6,8 @@ type StorefrontRead =
   | "GetProductByUrlKey"
   | "GetProducts"
   | "HomeCategories"
+  | "ReadStorefrontCustomerAccount"
+  | "ReadStorefrontCustomerOrders"
   | "ThemeCustomization";
 
 const errorTypes = new Set([

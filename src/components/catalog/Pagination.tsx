@@ -5,24 +5,30 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import clsx from "clsx";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 
+const focusClass = "focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2";
+
 export default function Pagination({
   itemsPerPage,
   itemsTotal,
   currentPage,
   nextCursor,
   prevCursor,
+  lastPage,
+  className,
 }: {
   itemsPerPage: number;
   itemsTotal: number;
   currentPage: number;
   nextCursor?: string;
   prevCursor?: string;
+  lastPage?: number;
+  className?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const currentParams = useSearchParams();
 
-  const pageCount = Math.ceil(itemsTotal / itemsPerPage);
+  const pageCount = lastPage ?? Math.ceil(itemsTotal / itemsPerPage);
 
   const handlePageClick = (page: number) => {
     if (page < 0 || page >= pageCount) return;
@@ -88,18 +94,19 @@ export default function Pagination({
   const renderPageButton = (pageIndex: number) => (
     <li
       key={pageIndex}
-      onClick={() => handlePageClick(pageIndex)}
       className="rounded-sm cursor-pointer"
     >
       <button
         className={`
-          flex h-10 w-10 items-center justify-center text-lg rounded-sm duration-300 cursor-pointer
+          flex h-11 w-11 items-center justify-center text-lg rounded-sm duration-300 cursor-pointer
           ${pageIndex === currentPage
             ? "border !border-gray-300 dark:border-gray-700"
             : "text-gray-500 dark:!text-gray-400 hover:border-gray-500 dark:hover:border-gray-700"
-          }
+          } ${focusClass}
         `}
-        aria-label={`Goto Page ${pageIndex + 1}`}
+        type="button"
+        onClick={() => handlePageClick(pageIndex)}
+        aria-label={`Ir a la página ${pageIndex + 1}`}
         aria-current={pageIndex === currentPage}
       >
         {pageIndex + 1}
@@ -109,13 +116,12 @@ export default function Pagination({
 
   return (
     <ul
-      className="mx-auto h-10 gap-x-2 text-base flex justify-center"
+      className={clsx("mx-auto gap-x-2 text-base flex justify-center", pageCount > 4 ? "min-h-11 flex-wrap gap-y-2" : "h-11", className)}
       role="navigation"
       aria-label="Paginación"
     >
       <li
         key="prev"
-        onClick={() => handlePageClick(currentPage - 1)}
         className={clsx(
           "cursor-pointer rounded-lg hover:text-gray-700",
           currentPage > 0 ? "block cursor-pointer" : ""
@@ -123,9 +129,12 @@ export default function Pagination({
       >
         <button
           className={clsx(
-            "ml-0 flex h-10 items-center justify-center px-2 leading-tight",
-            currentPage > 0 ? "cursor-pointer" : "cursor-not-allowed"
+            "ml-0 flex h-11 w-11 items-center justify-center leading-tight",
+            currentPage > 0 ? "cursor-pointer" : "cursor-not-allowed",
+            focusClass
           )}
+          type="button"
+          onClick={() => handlePageClick(currentPage - 1)}
           aria-label="Página anterior"
           disabled={currentPage <= 0}
         >
@@ -137,7 +146,6 @@ export default function Pagination({
 
       <li
         key="next"
-        onClick={() => handlePageClick(currentPage + 1)}
         className={clsx(
           "rounded-lg hover:text-gray-700",
           currentPage < pageCount - 1 ? "block cursor-pointer" : ""
@@ -145,9 +153,12 @@ export default function Pagination({
       >
         <button
           className={clsx(
-            "ml-0 flex h-10 items-center justify-center px-2 leading-tight",
-            currentPage < pageCount - 1 ? "cursor-pointer" : "cursor-not-allowed"
+            "ml-0 flex h-11 w-11 items-center justify-center leading-tight",
+            currentPage < pageCount - 1 ? "cursor-pointer" : "cursor-not-allowed",
+            focusClass
           )}
+          type="button"
+          onClick={() => handlePageClick(currentPage + 1)}
           aria-label="Página siguiente"
           disabled={currentPage >= pageCount - 1}
         >
