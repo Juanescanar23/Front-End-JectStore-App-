@@ -78,6 +78,16 @@ test("the real ProductCard, Price, AddToCartButton and scoped provider execute",
   assert.equal(result.buttons.length, 2, "Existing desktop and mobile actions are preserved");
 });
 
+test("an explicitly sold-out related product has no quick purchase control", () => {
+  for (const type of ["simple", "configurable"]) {
+    const result = renderSection({ products: [product({ type, isSaleable: false })] });
+    assert.equal(result.buttons.length, 0);
+    assert.doesNotMatch(result.html, /aria-label="(?:Ver opciones de compra|Agregar)\b/);
+    assert.match(result.html, /href="\/product\/bolso-local"/);
+    assert.doesNotMatch(result.html, /group-hover:opacity-100/);
+  }
+});
+
 for (const currency of ["COP", "MXN", "ARS"]) {
   test(`related prices inherit channel ${currency}, preserving amount and formatting policy`, () => {
     const result = renderSection({ currency, products: [product()] });
@@ -112,6 +122,12 @@ test("different requests keep currencies isolated without shared mutable state",
 for (const isSaleable of [true, false, null, undefined]) {
   test(`real add-to-cart preserves isSaleable=${String(isSaleable)} without a true fallback`, () => {
     const result = renderSection({ products: [product({ isSaleable })] });
+    if (isSaleable === false) {
+      assert.equal(result.buttons.length, 0);
+      assert.deepEqual(result.additions, []);
+      assert.deepEqual(result.toasts, []);
+      return;
+    }
     assert.equal(result.buttons.length, 2);
     assert.equal(result.buttons[0]["aria-disabled"], isSaleable !== true);
     result.buttons[0].onClick();

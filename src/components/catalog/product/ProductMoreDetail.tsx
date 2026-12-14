@@ -16,7 +16,8 @@ export const ProductMoreDetails: FC<{
   totalReview: number;
   expandedKeys: Set<string>;
   setExpandedKeys: (keys: Set<string>) => void;
-}> = ({ description, additionalData, reviews, showReviews, productId, totalReview, expandedKeys, setExpandedKeys }) => {
+  panelPreview?: boolean;
+}> = ({ description, additionalData, reviews, showReviews, productId, totalReview, expandedKeys, setExpandedKeys, panelPreview = false }) => {
 
   const filterAdditionalData = additionalData.filter((item) => item?.attribute?.
     isVisibleOnFront == "1");
@@ -50,8 +51,10 @@ export const ProductMoreDetails: FC<{
           }
           aria-label="Descripción"
           title="Descripción"
+          keepContentMounted={panelPreview}
+          data-panel-product-accordion={panelPreview ? "description" : undefined}
         >
-          <Prose className="pb-2" html={description} />
+          <Prose className="pb-2" html={description} previewField={panelPreview ? "description" : undefined} />
         </AccordionItem>
 
         {filterAdditionalData.length > 0

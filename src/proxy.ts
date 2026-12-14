@@ -4,16 +4,21 @@ import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { legalPageAlias, legalPageDestination } from "@/utils/cms-links";
 import { WHATSAPP_RECEIPT_PATH } from "@/utils/whatsapp-order";
+import {
+  CUSTOMER_LINK_CONTEXT_HEADER, ORDER_LINK_PATH, PASSWORD_LINK_PATH, nativeCustomerFallback,
+  orderLoginDestination, privateLinkHeaders, storefrontCustomerLinksEnabled,
+} from "@/utils/customer-links";
 import { decodeTenantSession } from "@/utils/tenant-session";
 import { EXPERIENCE_CONTEXT_HEADER, isAnonymousStorefrontRead, publicStorefrontRead, retainExperience } from "@/lib/storefront-experience/request-context";
 import { closedStorefrontResponse } from "@/lib/storefront-experience/closed";
+import { markRendererStart, readNavigationSample, ROUTE_HEADER, SAMPLE_HEADER, timeRead } from "@/lib/storefront-experience/request-timing";
 import {
   canonicalExperienceHost, decodeExperiencePin, encodeExperiencePin, experienceRequestAuthority,
   EXPERIENCE_COOKIE, EXPERIENCE_REQUEST_HEADER, experiencesEnabledForHost,
   fetchStorefrontExperience, isExperiencePage, legacyGuestProof,
   nativeDestination, pinForExperience, requestPinForExperience, PIN_MAX_AGE, PREVIEW_PATH,
   PREVIEW_QUERY_HEADER, runtimeSigningKey, safeRequestHeaders,
-  PUBLISHED_PREVIEW_PATHS, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
+  PUBLISHED_PREVIEW_PATHS, PANEL_PREVIEW_PROTOCOL_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
   StorefrontClosedError, StorefrontExperienceError, usesNextCheckoutForStagingQa, validatePreviewQuery, validatePublishedPreviewQuery, type ExperiencePin,
 } from "@/lib/storefront-experience/runtime";
 
@@ -42,6 +47,7 @@ function fromPanel(request: NextRequest): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const sample = readNavigationSample(request.method, pathname, (name) => request.headers.get(name));
   try {
     const authority = experienceRequestAuthority(request.headers.get("host"));
     const host = canonicalExperienceHost(authority);
@@ -68,16 +74,24 @@ export async function proxy(request: NextRequest) {
         const query = validatePublishedPreviewQuery(request.nextUrl.search, publishedScope, host);
         forwarded.set(PUBLISHED_PREVIEW_SCOPE_HEADER, publishedScope);
         forwarded.set(PUBLISHED_PREVIEW_QUERY_HEADER, query);
+        if (request.headers.get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2") {
+          forwarded.set(PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+        }
       } catch {
         return new NextResponse(null, { status: 400, headers: responseHeaders });
       }
       // One nonce per uncached HTML response. Next applies it to its own
       // streaming scripts, leaving merchant HTML unable to execute scripts.
       const policy = isolatedPreviewPolicy(forwarded);
+      if (sample) {
+        forwarded.set(SAMPLE_HEADER, sample.nonce);
+        forwarded.set(ROUTE_HEADER, sample.route);
+      }
       const response = NextResponse.next({ request: { headers: forwarded } });
       for (const [header, value] of Object.entries(responseHeaders)) response.headers.set(header, value);
       response.headers.set("X-Frame-Options", "SAMEORIGIN");
       response.headers.set("Content-Security-Policy", policy);
+      if (sample) markRendererStart(sample);
       return response;
     }
     if (pathname === PREVIEW_PATH || pathname === `${PREVIEW_PATH}/`) {
@@ -90,7 +104,14 @@ export async function proxy(request: NextRequest) {
       if (panel && !fromPanel(request)) {
         return new NextResponse(null, { status: 404 });
       }
+      if (panel && request.headers.get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2") {
+        forwarded.set(PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+      }
       const policy = panel ? isolatedPreviewPolicy(forwarded) : null;
+      if (panel && sample) {
+        forwarded.set(SAMPLE_HEADER, sample.nonce);
+        forwarded.set(ROUTE_HEADER, sample.route);
+      }
       const locale = params.get("locale");
       if (locale && /^[A-Za-z]{2,8}(?:[_-][A-Za-z0-9]{2,8})*$/.test(locale)) forwarded.set("x-locale", locale);
       const response = NextResponse.next({ request: { headers: forwarded } });
@@ -100,11 +121,13 @@ export async function proxy(request: NextRequest) {
       if (policy) {
         response.headers.set("Content-Security-Policy", policy);
         response.headers.set("Referrer-Policy", "no-referrer");
+        if (sample) markRendererStart(sample);
       }
       return response;
     }
 
     let response: NextResponse | undefined;
+    const customerLinksEnabled = storefrontCustomerLinksEnabled();
     const contactPath = pathname === "/contact-us" || pathname === "/contact-us/send-mail";
     if (pathname === "/page/contact-us" && ["GET", "HEAD"].includes(request.method)) {
       return NextResponse.redirect(new URL(`/contact-us${request.nextUrl.search}`, request.url), 301);
@@ -127,13 +150,18 @@ export async function proxy(request: NextRequest) {
       }
       const selection = previous ? encodeExperiencePin(previous, signingKey) : undefined;
       const legalAlias = ["GET", "HEAD"].includes(request.method) ? legalPageAlias(pathname) : undefined;
-      const lookup = () => fetchStorefrontExperience({ host, incoming: forwarded, pin: selection, legacyGuestToken, legalAlias });
+      let backendCall = false;
+      const lookup = () => {
+        backendCall = true;
+        return fetchStorefrontExperience({ host, incoming: forwarded, pin: selection, legacyGuestToken, legalAlias, sample });
+      };
       const publicPage = request.method === "GET" && !request.nextUrl.search && !legalAlias
         && (pathname === "/" || /^\/product\/[a-zA-Z0-9-]+$/.test(pathname))
         && !selection && !legacyGuestToken && isAnonymousStorefrontRead(forwarded);
-      const experience = publicPage
-        ? await publicStorefrontRead(host, `published:${forwarded.get("accept-language")?.slice(0, 256) ?? ""}`, 5_000, lookup)
-        : await lookup();
+      const select = () => publicPage
+        ? publicStorefrontRead(host, `published:${forwarded.get("accept-language")?.slice(0, 256) ?? ""}`, 5_000, lookup)
+        : lookup();
+      const experience = await (sample ? timeRead(sample, "experience", select, () => backendCall) : select());
       const destination = legalPageDestination(legalAlias, experience.legal_redirect);
       if (destination) {
         const result = NextResponse.redirect(new URL(`${destination}${request.nextUrl.search}`, request.url), 301);
@@ -147,7 +175,9 @@ export async function proxy(request: NextRequest) {
       forwarded.set("x-jectstore-experience-revision", String(experience.published_revision_id ?? 0));
       // The receipt for orders handed off by Next is always rendered here.
       const stagedCheckout = experience.engine === "visual" && usesNextCheckoutForStagingQa(host);
-      const useNative = contactPath || (experience.engine === "visual" && !stagedCheckout && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
+      const classicLinkPath = [PASSWORD_LINK_PATH, ORDER_LINK_PATH].some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
+      const classicCustomerFallback = experience.engine === "next" && nativeCustomerFallback(pathname, request.method, customerLinksEnabled);
+      const useNative = contactPath || classicCustomerFallback || (experience.engine === "visual" && (!stagedCheckout || classicLinkPath) && !pathname.startsWith(WHATSAPP_RECEIPT_PATH + "/"));
       if (useNative) {
         // Native published previews keep the authenticated panel's fetch
         // marker after removing all incoming internal headers.
@@ -158,13 +188,20 @@ export async function proxy(request: NextRequest) {
         forwarded.set("x-jectstore-native-host", authority);
         // Laravel's published-theme resolver validates this exact request release.
         forwarded.set("x-jectstore-experience-pin", encodeExperiencePin(requestPinForExperience(experience, host), signingKey));
-        response = NextResponse.rewrite(nativeDestination(pathname, request.nextUrl.search), { request: { headers: forwarded } });
+        response = NextResponse.rewrite(nativeDestination(pathname, request.nextUrl.search), {
+          request: { headers: forwarded },
+          ...(classicCustomerFallback ? { headers: privateLinkHeaders } : {}),
+        });
       } else if (stagedCheckout) {
         response = NextResponse.next({ request: { headers: forwarded } });
       } else {
         const requestPin = encodeExperiencePin(requestPinForExperience(experience, host), signingKey);
         forwarded.set(EXPERIENCE_REQUEST_HEADER, requestPin);
         forwarded.set(EXPERIENCE_CONTEXT_HEADER, retainExperience(host, requestPin, experience));
+        if (sample) {
+          forwarded.set(SAMPLE_HEADER, sample.nonce);
+          forwarded.set(ROUTE_HEADER, sample.route);
+        }
         response = NextResponse.next({ request: { headers: forwarded } });
       }
       response.cookies.set(EXPERIENCE_COOKIE, signed, {
@@ -173,12 +210,32 @@ export async function proxy(request: NextRequest) {
       });
       response.headers.set("Cache-Control", "private, no-store");
       if (useNative) return response;
+      if (sample && !stagedCheckout) markRendererStart(sample);
+    }
+
+    const privateCustomerPath = pathname === PASSWORD_LINK_PATH || pathname.startsWith(ORDER_LINK_PATH + "/");
+    const customerResponse = customerLinksEnabled && privateCustomerPath
+      ? await (await import("@/utils/server/customer-link-proxy")).prepareCustomerLink(request, host, forwarded)
+      : undefined;
+    if (customerResponse) {
+      for (const cookie of response?.cookies.getAll() || []) customerResponse.cookies.set(cookie);
+      return customerResponse;
+    }
+    // NextResponse snapshots request overrides at construction.
+    if (response && forwarded.has(CUSTOMER_LINK_CONTEXT_HEADER)) {
+      const next = NextResponse.next({ request: { headers: forwarded } });
+      for (const cookie of response.cookies.getAll()) next.cookies.set(cookie);
+      next.headers.set("Cache-Control", "private, no-store");
+      return next;
     }
 
     if (["/customer/login", "/customer/register"].includes(pathname)) {
       const token = process.env.NEXTAUTH_SECRET ? await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET, decode: (params) => decodeTenantSession(params, host) }) : null;
       if (token) {
-        const redirect = NextResponse.redirect(new URL("/", request.url));
+        const destination = pathname === "/customer/login" && customerLinksEnabled
+          ? orderLoginDestination(request.nextUrl.searchParams.get("returnTo"))
+          : "/";
+        const redirect = NextResponse.redirect(new URL(destination, request.url));
         for (const cookie of response?.cookies.getAll() || []) redirect.cookies.set(cookie);
         return redirect;
       }

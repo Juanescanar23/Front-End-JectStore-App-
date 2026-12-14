@@ -193,3 +193,13 @@ test("source-only releases survive an ancestor ignore-all rule without Git metad
   assert.ok(!after.includes(escapeClass("z-[987657]")), "The gate cannot provide its own candidates");
   assert.equal(existsSync(path.join(fixture.project, ".git")), false, "No fake Git boundary is created");
 });
+
+test("Clásica ships the approved error and account link contrast tokens", () => {
+  const input = readFileSync(path.join(root, "src/components/common/form/Input.tsx"), "utf8");
+  assert.match(input, /text-red-600 dark:text-red-500/);
+  assert.match(input, /role="alert"[^\n]+surface \? "text-sf-error" : errorTextClass/);
+  for (const form of ["ForgetPassword", "RegistrationForm"]) {
+    const source = readFileSync(path.join(root, `src/components/customer/${form}.tsx`), "utf8");
+    assert.match(source, /<Link className="text-blue-600 underline dark:text-blue-400" href="\/customer\/login"/);
+  }
+});

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { createUrl } from "@/utils/helper";
 import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { useMediaQuery } from "@utils/hooks/useMediaQueryHook";
@@ -16,29 +16,23 @@ export default function Search({
   onClose?: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingHref = useRef<string | null>(null);
 
   const [searchValue, setSearchValue] = useState(
     searchParams?.get("q") || ""
   );
 
   useEffect(() => {
-    const handler = setTimeout(() => {
-      const newParams = new URLSearchParams(searchParams.toString());
-      if (searchValue.trim() === "") {
-        newParams.delete("q");
-      } else {
-        newParams.set("q", searchValue);
-      }
-      if (searchValue) {
-        router.push(createUrl("/search", newParams));
-      }
-    }, 400);
+    if (!isPending) pendingHref.current = null;
+  }, [isPending]);
 
-    return () => clearTimeout(handler);
-  }, [searchValue]);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
 
   useEffect(() => {
     if (search && inputRef.current) {
@@ -49,17 +43,37 @@ export default function Search({
     }
   }, [search]);
 
-  const handleSubmit = () => {
+  const navigateToSearch = (value: string) => {
+    if (!value) return;
+
     const newParams = new URLSearchParams(searchParams.toString());
-    if (searchValue.trim() === "") {
+    if (value.trim() === "") {
       newParams.delete("q");
     } else {
-      newParams.set("q", searchValue);
+      newParams.set("q", value);
     }
-    if (searchValue) {
-      router.push(createUrl("/search", newParams));
-      onClose?.();
-    }
+
+    const href = createUrl("/search", newParams);
+    if (href === pendingHref.current) return;
+    if (!pendingHref.current && href === createUrl(pathname, searchParams)) return;
+
+    pendingHref.current = href;
+    startTransition(() => router.push(href));
+  };
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const { value } = event.target;
+    setSearchValue(value);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => navigateToSearch(value), 400);
+  };
+
+  const handleSubmit = () => {
+    clearTimeout(searchTimer.current);
+    if (!searchValue) return;
+
+    navigateToSearch(searchValue);
+    onClose?.();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -84,7 +98,7 @@ export default function Search({
       <input
         ref={inputRef}
         value={searchValue}
-        onChange={(e) => setSearchValue(e.target.value)}
+        onChange={handleChange}
         onKeyDown={handleKeyDown}
         autoComplete="off"
         className="input w-full rounded-lg border border-neutral-200 bg-white py-2 pl-3 pr-10 text-sm text-black outline-none placeholder:text-neutral-500 focus:ring-2 focus:ring-neutral-300 dark:border-neutral-800 dark:bg-transparent dark:text-white dark:placeholder:text-neutral-400 md:pl-4"

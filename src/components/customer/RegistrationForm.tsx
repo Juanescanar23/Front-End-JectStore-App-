@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { EMAIL_REGEX, SIGNUP_IMG } from "@utils/constants";
 import { CHECKOUT_NAME_MAX_LENGTH, isValidCheckoutPersonName } from "@/utils/checkout-address-location";
 import { createUser } from "@utils/actions";
+import { customerPasswordRules } from "@/utils/customer-password";
 import { Button } from "@components/common/button/Button";
 
 export type RegisterInputs = {
@@ -133,24 +134,7 @@ export default function RegistrationForm() {
             />
 
             <InputText
-              {...register("password", {
-                required: "La contraseña es obligatoria",
-                minLength: {
-                  value: 8,
-                  message: "Debe tener al menos 8 caracteres",
-                },
-                validate: (val) => {
-                  if (!/[A-Z]/.test(val))
-                    return "Debe contener al menos una mayúscula";
-                  if (!/[a-z]/.test(val))
-                    return "Debe contener al menos una minúscula";
-                  if (!/[0-9]/.test(val))
-                    return "Debe contener al menos un número";
-                  if (/\s/.test(val)) return "No puede contener espacios";
-
-                  return true;
-                },
-              })}
+              {...register("password", customerPasswordRules)}
               label="Contraseña"
               labelPlacement="outside"
               name="password"
@@ -184,7 +168,7 @@ export default function RegistrationForm() {
             />
             <span className="mx-auto md:mx-0 font-outfit">
               ¿Ya tienes cuenta?{" "}
-              <Link className="text-blue-600 underline" href="/customer/login" aria-label="Ir a iniciar sesión">
+              <Link className="text-blue-600 underline dark:text-blue-400" href="/customer/login" aria-label="Ir a iniciar sesión">
                 Iniciar sesión
               </Link>
             </span>

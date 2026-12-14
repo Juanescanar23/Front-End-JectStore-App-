@@ -6,35 +6,39 @@ import { useFormStatus } from "react-dom";
 
 
 function SubmitButton({
-  availableForSale,
+  pending,
+  disabled,
   buttonName,
   className,
 }: {
-  availableForSale: boolean;
+  pending: boolean;
+  disabled: boolean;
   buttonName: string;
   className?: string;
 }) {
-  const { pending } = useFormStatus();
-  const busy = pending || !availableForSale;
+  const { pending: formPending } = useFormStatus();
+  const busy = pending || formPending;
+  const unavailable = busy || disabled;
   const buttonClasses =
-    "relative text-base w-fit cursor-pointer rounded-full px-8 py-3 font-bold border-white items-center justify-center bg-sf-action tracking-wide text-sf-action-content enabled:hover:bg-sf-action-hover enabled:active:bg-sf-action-active focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60";
+    "relative text-base w-fit cursor-pointer rounded-full px-8 py-3 font-bold border-white items-center justify-center bg-sf-action tracking-wide text-sf-action-content enabled:hover:bg-sf-action-hover enabled:active:bg-sf-action-active focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2 disabled:opacity-60";
 
   return (
     <button
       type="submit"
-      disabled={busy}
-      aria-disabled={busy}
+      disabled={unavailable}
+      aria-disabled={unavailable}
       aria-busy={busy}
       aria-label={buttonName}
       className={clsx(
         buttonClasses,
         className,
+        disabled ? "disabled:cursor-not-allowed" : "disabled:cursor-wait",
       )}
     >
       <div className="absolute left-0 ml-4">
-        {pending && <LoadingDots className="mb-3 bg-white" />}
+        {formPending && <LoadingDots className="mb-3 bg-white" />}
       </div>
-      {!availableForSale ? "Procesando..." : buttonName}
+      {pending ? "Procesando..." : buttonName}
     </button>
   );
 }
@@ -43,14 +47,17 @@ export function ProceedToCheckout({
   buttonName,
   className,
   pending = false,
+  disabled = false,
 }: {
   buttonName: string;
   className?: string;
   pending: boolean;
+  disabled?: boolean;
 }) {
   return (
     <SubmitButton
-      availableForSale={!pending}
+      pending={pending}
+      disabled={disabled}
       buttonName={buttonName}
       className={className}
     />

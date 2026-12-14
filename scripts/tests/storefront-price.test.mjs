@@ -235,6 +235,31 @@ for (const [file, props] of [
   });
 }
 
+test("the cart count agrees in number with the articles ready to buy", () => {
+  for (const [itemsQty, label] of [[1, "1 artículo listo para comprar"], [2, "2 artículos listos para comprar"], ["3", "3 artículos listos para comprar"]]) {
+    const Cart = commerceLoader({ cartSnapshot: { ...cart, itemsQty } })("src/components/cart/CartPage.tsx").default;
+    const html = renderToStaticMarkup(React.createElement(Cart));
+    assert.ok(text(html).includes(label), label);
+  }
+});
+
+test("cart help, the empty state and the desktop order summary use the approved purchase wording", () => {
+  const cartPage = "src/components/cart/CartPage.tsx";
+  const load = commerceLoader();
+  const CartPage = load(cartPage).default;
+  const EmptyCart = commerceLoader({ cartSnapshot: { ...cart, items: { edges: [] } } })(cartPage).default;
+  const CheckoutCart = load("src/components/checkout/checkout-cart/CheckoutCart.tsx").default;
+  const filled = text(renderToStaticMarkup(React.createElement(CartPage)));
+  const empty = text(renderToStaticMarkup(React.createElement(EmptyCart)));
+  const summary = text(renderToStaticMarkup(React.createElement(CheckoutCart, { cartItems: cart })));
+
+  assert.match(filled, /Sigue donde ibas: tu compra guarda lo que ya llenaste\./);
+  assert.match(filled, /Puedes terminar tu compra sin volver a armar el carrito\./);
+  assert.match(empty, /Agrega productos para continuar con tu compra\. Aquí verás el resumen antes de pagar\./);
+  assert.match(summary, /Compra segura/);
+  for (const visibleText of [filled, empty, summary]) assert.doesNotMatch(visibleText, /\bcheckout\b/i);
+});
+
 test("cart page and both drawers use a document link to the eligible checkout step", () => {
   const restricted = { ...cart, items: { edges: [{ ...cart.items.edges[0], product: { guestCheckout: false } }] } };
   const scenarios = [
@@ -246,7 +271,7 @@ test("cart page and both drawers use a document link to the eligible checkout st
   ];
   for (const [cartSnapshot, expected] of scenarios) {
     for (const [component, desktop, label] of [
-      ["CartPage", true, "Continuar al checkout"],
+      ["CartPage", true, "Continuar con la compra"],
       ["CartModal", true, "Continuar con el pago"],
       ["CartModal", false, "Continuar con el pago"],
     ]) {

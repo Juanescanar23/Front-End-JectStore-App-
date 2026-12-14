@@ -1,6 +1,7 @@
 import { logStorefrontReadFailure } from "@/utils/server/storefront-read-log";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import {
   ProductGallerySkeleton,
   ProductInfoSkeleton,
@@ -13,8 +14,9 @@ import {
   PRODUCT_TYPE,
 } from "@/utils/constants";
 import HeroCarousel from "@/components/common/slider/HeroCarousel";
-import { GET_PRODUCT_BY_URL_KEY, GET_PUBLIC_PRODUCT_DETAIL, GET_PRODUCT_REVIEWS } from "@/graphql/catelog/queries/Product";
+import { GET_PRODUCT_BY_URL_KEY, GET_PUBLIC_PRODUCT_DETAIL, GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS, GET_PRODUCT_REVIEWS } from "@/graphql/catelog/queries/Product";
 import { graphqlRequest } from "@/lib/graphql-fetch";
+import { PANEL_PREVIEW_PROTOCOL_HEADER } from "@/lib/storefront-experience/runtime";
 import { ProductNode, ProductsResponse } from "@/components/catalog/type";
 import { RelatedProductsSection } from "@components/catalog/product/RelatedProductsSection";
 import ProductInfo from "@components/catalog/product/ProductInfo";
@@ -50,7 +52,7 @@ const pickPreferredImage = (image?: {
   image?.smallImageUrl ||
   null;
 
-const collectProductImageUrls = (product?: ProductNode | null): string[] => {
+export const collectProductImageUrls = (product?: ProductNode | null): string[] => {
   if (!product) return [];
 
   const uniqueImages = new Set<string>();
@@ -92,7 +94,7 @@ const collectProductImageUrls = (product?: ProductNode | null): string[] => {
   return Array.from(uniqueImages);
 };
 
-async function getSingleProduct(urlKey: string, preview: boolean) {
+export const getSingleProduct = cache(async (urlKey: string, preview: boolean) => {
   try {
     const input = buildStorefrontFilterInput({
       base: {
@@ -102,20 +104,22 @@ async function getSingleProduct(urlKey: string, preview: boolean) {
       },
     });
 
-    const dataById = await graphqlRequest<SingleProductResponse>(
-      preview ? GET_PRODUCT_BY_URL_KEY : GET_PUBLIC_PRODUCT_DETAIL,
-      {
-        input,
-      },
+    const showVideos = !preview && process.env.STOREFRONT_PRODUCT_VIDEOS_ENABLED === "true";
+    const readDetail = (query: typeof GET_PUBLIC_PRODUCT_DETAIL) => graphqlRequest<SingleProductResponse>(
+      query,
+      { input },
       preview ? { noCache: true } : { publicCatalog: true, tags: ["product"], life: "seconds" }
     );
+    const dataById = await (showVideos
+      ? readDetail(GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS).catch(() => readDetail(GET_PUBLIC_PRODUCT_DETAIL))
+      : readDetail(preview ? GET_PRODUCT_BY_URL_KEY : GET_PUBLIC_PRODUCT_DETAIL));
 
     return dataById?.products?.data?.[0] || null;
   } catch (error) {
     logStorefrontReadFailure(preview ? "GetProductByUrlKey" : "GetPublicProductDetail", error);
     return null;
   }
-}
+});
 
 async function getLiveReviews(urlKey: string) {
   const input = buildStorefrontFilterInput({ base: { page: 1, limit: 1, url_key: urlKey } });
@@ -145,6 +149,7 @@ export default async function StorefrontProductDetail({
     redirect(`/product/${product.urlKey}`);
   }
 
+  const panelPreview = previewProductId !== undefined && (await headers()).get(PANEL_PREVIEW_PROTOCOL_HEADER) === "2";
   const imageUrl = getProductImageUrl(product);
   const productImages = collectProductImageUrls(product).map((src) => ({
     src,
@@ -180,7 +185,17 @@ export default async function StorefrontProductDetail({
     sku: product?.sku,
   };
 
-  const { reviews: productReviews, ...productData } = product;
+  const { reviews: productReviews, storefrontVideos, ...productData } = product;
+  const videos = (storefrontVideos ?? []).flatMap((video) => {
+    const src = normalizeImageUrl(video.url?.trim());
+    if (!src) return [];
+    return [{
+      id: video.id,
+      src,
+      mimeType: video.mimeType,
+      poster: normalizeImageUrl(video.posterUrl?.trim()) ?? heroImages[0].src,
+    }];
+  });
   const showReviews = productReviews !== null;
   const reviews = Array.isArray(productReviews) ? productReviews : [];
 
@@ -195,9 +210,9 @@ export default async function StorefrontProductDetail({
         type="application/ld+json"
       />}
       <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-y-4 rounded-lg px-4 pb-0 pt-4 xss:px-7.5 sm:gap-y-6 md:py-7.5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(420px,36rem)] lg:items-start lg:gap-10 xl:grid-cols-[minmax(0,1.02fr)_minmax(460px,40rem)] xl:gap-14">
-        <div className="h-full w-full min-w-0">
+        <div className="h-full w-full min-w-0" data-panel-product-gallery={panelPreview ? NOT_IMAGE : undefined}>
           <Suspense fallback={<ProductGallerySkeleton />}>
-            <HeroCarousel images={heroImages} />
+            <HeroCarousel images={heroImages} videos={videos} panelPreview={panelPreview} />
           </Suspense>
         </div>
         <div className="w-full min-w-0">
@@ -210,6 +225,7 @@ export default async function StorefrontProductDetail({
               liveReviews={previewProductId === undefined && !draft ? getLiveReviews(fullPath) : undefined}
               totalReview={reviews.length}
               draftPreview={draft !== undefined}
+              panelPreview={panelPreview}
             />
           </Suspense>
         </div>

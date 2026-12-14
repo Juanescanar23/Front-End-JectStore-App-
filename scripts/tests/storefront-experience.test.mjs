@@ -61,8 +61,10 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   let result = { ...product, reviews: null };
   const productInfo = () => null;
   const noop = () => null;
+  const incoming = new Headers();
   const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
     "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
+    "next/headers": { headers: async () => incoming },
     "@/components/common/skeleton/ProductSkeleton": { ProductGallerySkeleton: "ProductGallerySkeleton", ProductInfoSkeleton: "ProductInfoSkeleton", RelatedProductSkeleton: noop },
     "@/utils/constants": { getProductImageUrl: () => null },
     "@/components/common/slider/HeroCarousel": { default: noop, __esModule: true },
@@ -80,6 +82,7 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
         return { products: { data: [result] } };
       },
     },
+    "@/lib/storefront-experience/runtime": runtime,
     "@components/catalog/product/RelatedProductsSection": { RelatedProductsSection: noop },
     "@components/catalog/product/ProductInfo": { default: productInfo, __esModule: true },
     "@components/layout/navbar/MobileSearch": { MobileSearchBar: noop },
@@ -114,8 +117,49 @@ test("Clásica distinguishes hidden reviews from a visible empty review section"
   assert.equal(shown.totalReview, 1);
   assert.deepEqual(shown.reviews, product.reviews);
   assert.equal(shown.liveReviews, undefined);
+  assert.equal(shown.panelPreview, false);
+  incoming.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  const optedIn = findProductProps(await renderProduct({ fullPath: "cafe", previewProductId: 1 }));
+  assert.equal(optedIn.panelPreview, true);
   assert.deepEqual(graphCalls, [GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS,
-    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY]);
+    GraphQL.GET_PUBLIC_PRODUCT_DETAIL, GraphQL.GET_PRODUCT_REVIEWS, GraphQL.GET_PRODUCT_BY_URL_KEY, GraphQL.GET_PRODUCT_BY_URL_KEY]);
+});
+
+test("Clásica keeps the product gallery when a video URL is null", async (t) => {
+  env(t, { STOREFRONT_PRODUCT_VIDEOS_ENABLED: "true" });
+  const mediaQuery = Symbol("public product detail with videos");
+  const reviewsQuery = Symbol("product reviews");
+  const gallery = () => null;
+  const product = {
+    id: "1", name: "QA Café", urlKey: "qa-cafe", images: [{ url: "/storage/qa-cafe.webp" }],
+    storefrontVideos: [
+      { id: "1", url: null, mimeType: "video/mp4", posterUrl: "/storage/qa-poster.webp" },
+      { id: "2", url: " /storage/qa-cafe.mp4 ", mimeType: "video/mp4", posterUrl: null },
+    ],
+  };
+  const { default: renderProduct } = loadSource("src/components/catalog/product/StorefrontProductDetail.tsx", {
+    "next/navigation": { notFound: () => assert.fail("product should exist"), redirect: () => assert.fail("unexpected redirect") },
+    "@/components/common/skeleton/ProductSkeleton": {},
+    "@/utils/constants": { getProductImageUrl: () => null },
+    "@/components/common/slider/HeroCarousel": gallery,
+    "@/graphql/catelog/queries/Product": { GET_PUBLIC_PRODUCT_DETAIL_WITH_VIDEOS: mediaQuery, GET_PRODUCT_REVIEWS: reviewsQuery },
+    "@/lib/graphql-fetch": { graphqlRequest: async (query) => {
+      if (query === reviewsQuery) return { products: { data: [] } };
+      assert.equal(query, mediaQuery);
+      return { products: { data: [product] } };
+    } },
+    "@components/catalog/product/RelatedProductsSection": {},
+    "@components/catalog/product/ProductInfo": () => null,
+    "@components/layout/navbar/MobileSearch": {},
+    "@/components/common/StorefrontVisit": () => null,
+    "@/utils/helper": {},
+  });
+
+  const [renderedGallery] = nodes(await renderProduct({ fullPath: "qa-cafe" }), gallery);
+  assert.deepEqual(renderedGallery.props.images, [{ src: "/storage/qa-cafe.webp", altText: "QA Café" }]);
+  assert.deepEqual(renderedGallery.props.videos, [
+    { id: "2", src: "/storage/qa-cafe.mp4", mimeType: "video/mp4", poster: "/storage/qa-cafe.webp" },
+  ]);
 });
 
 test("public cache reads stay tenant-local and private cookies bypass them", async () => {
@@ -169,7 +213,7 @@ test("editorial limits count Unicode code points exactly like PHP mb_strlen", ()
 
 test("opaque preview can load only public static resources without relaxing private document/API policies", () => {
   const { configHeader } = loadSource("src/utils/constants.ts");
-  const publicPaths = ["/_next/static/:path*", "/image/:path*", "/brand/jectstore-logo.svg"];
+  const publicPaths = ["/_next/static/:path*", "/image/:path*", "/brand/jectstore-logo.svg", "/fonts/panel-preview/v1/:path*"];
   for (const rule of configHeader) {
     const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]));
     if (publicPaths.includes(rule.source)) {
@@ -408,7 +452,7 @@ test("a panel draft is not a directly navigable or credentialed iframe URL", asy
   const { NextRequest } = require("next/server");
   const { proxy } = loadSource("src/proxy.ts", { "@/lib/storefront-experience/runtime": runtime });
   const url = `http://${HOST}${runtime.PREVIEW_PATH}?${query()}&panel=1`;
-  const panel = { "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty" };
+  const panel = { "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty", [runtime.PANEL_PREVIEW_PROTOCOL_HEADER]: "2" };
   for (const headers of [{}, { ...panel, "sec-fetch-dest": "iframe" }, { ...panel, "sec-fetch-site": "cross-site" }]) {
     const rejected = await proxy(new NextRequest(url, { headers: { host: HOST, ...headers } }));
     assert.equal(rejected.status, 404);
@@ -419,6 +463,9 @@ test("a panel draft is not a directly navigable or credentialed iframe URL", asy
   assert.match(allowed.headers.get("cache-control"), /no-store/);
   assert.equal(allowed.headers.get("referrer-policy"), "no-referrer");
   assert.equal(allowed.headers.get(`x-middleware-request-${runtime.PREVIEW_QUERY_HEADER}`), `${query()}&panel=1`);
+  assert.equal(allowed.headers.get(`x-middleware-request-${runtime.PANEL_PREVIEW_PROTOCOL_HEADER}`), "2");
+  const outsidePanel = await proxy(new NextRequest(`http://${HOST}${runtime.PREVIEW_PATH}?${query()}`, { headers: { host: HOST, ...panel } }));
+  assert.equal(outsidePanel.headers.get(`x-middleware-request-${runtime.PANEL_PREVIEW_PROTOCOL_HEADER}`), null);
 });
 
 test("public fetch is no-store, fixed-target, redirect-denying and does not forward browser credentials", async (t) => {
@@ -641,6 +688,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
   const sessionCookie = "fixture_panel_session=authorized";
   let observed;
   let productId = 12;
+  let availability;
   const origin = await startHttpFixture(t, (req, res) => {
     observed = { host: req.headers.host, path: req.url, cookie: req.headers.cookie };
     const isProduct = req.url.startsWith("/api/storefront/next-published-preview/product?");
@@ -653,6 +701,8 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
     const draft = {
       id: productId, type: "simple", name: "Café sin publicar", short_description: "Tueste claro",
       description_html: "", price: { amount: "42.50", currency: "MXN" }, media: [{ src: "/storage/product/12/coffee.webp" }],
+      category: { name: "Café", slug: "cafe" },
+      ...(availability ? { availability: { state: availability } } : {}),
     };
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience({
       preview: true, brand_color: "#126ABC", brand_color_configured: true, product: isDraft ? { id: productId, draft } : isProduct ? { id: productId, slug: "cafe-fixture" } : null,
@@ -671,6 +721,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
       headers: {
         host: HOST, cookie: sessionCookie, "x-jectstore-next-published-preview-scope": "forged",
         "x-jectstore-panel-preview": "1", "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty",
+        [runtime.PANEL_PREVIEW_PROTOCOL_HEADER]: "2",
       },
     });
     const response = await proxy(request);
@@ -682,6 +733,7 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
     assert.match(response.headers.get("cache-control"), /no-store/);
     assert.equal(response.headers.get("set-cookie"), null);
     assert.equal(response.headers.get(`x-middleware-request-${runtime.PUBLISHED_PREVIEW_SCOPE_HEADER}`), scope);
+    assert.equal(response.headers.get(`x-middleware-request-${runtime.PANEL_PREVIEW_PROTOCOL_HEADER}`), "2");
     const result = await runtime.fetchPublishedPreview(HOST, scope, signed, sessionCookie);
     assert.equal(result.experience.document.template, "next-current");
     assert.equal(result.experience.brand_color, "#126ABC");
@@ -701,8 +753,84 @@ test("[HTTP] the two published phone previews use the fixed backend and only per
   const draftResult = await runtime.fetchPublishedPreview(HOST, "product", draftQuery, sessionCookie);
   assert.equal(draftResult.product.draft.name, "Café sin publicar");
   assert.equal(draftResult.product.draft.storefrontPrice.final, "42.50");
+  assert.equal(draftResult.product.draft.isSaleable, null);
+  assert.deepEqual(draftResult.product.draft.categories, [{ name: "Café", slug: "cafe" }]);
+  for (const [state, expected] of [["available", true], ["out_of_stock", false]]) {
+    availability = state;
+    const read = await runtime.fetchPublishedPreview(HOST, "product", draftQuery, sessionCookie);
+    assert.equal(read.product.draft.isSaleable, expected);
+  }
   productId = 13;
   await assert.rejects(() => runtime.fetchPublishedPreview(HOST, "product", productQuery, sessionCookie), /published-preview-product/);
+});
+
+test("[HTTP] private product and draft storefront previews distinguish their deadline from an upstream 404", async (t) => {
+  const productQuery = new URLSearchParams({ tenant: "a", host: HOST, actor: "1", session: "2".repeat(64), revision: "11", expires: String(NOW + 60), product: "12", signature: "1".repeat(64) });
+  const origin = await startHttpFixture(t, (request, response) => {
+    const parameters = new URL(request.url, "http://fixture.test").searchParams;
+    if (parameters.has("draft") || parameters.get("version") === "3") return;
+    response.writeHead(404).end();
+  });
+  env(t, { STOREFRONT_BACKEND_ORIGIN: origin });
+
+  const readProduct = () => runtime.fetchPublishedPreview(HOST, "product", productQuery.toString(), "fixture_panel_session=authorized");
+  const readDraft = (previewQuery) => runtime.fetchStorefrontExperience({ host: HOST, previewQuery });
+  await assert.rejects(readProduct, { code: "published-preview-backend", status: 404 });
+  await assert.rejects(() => readDraft(query()), { code: "backend-404", status: 404 });
+  productQuery.set("draft", "1");
+  await Promise.all([
+    assert.rejects(readProduct, { code: "panel-preview-timeout", status: 504 }),
+    assert.rejects(() => readDraft(query().replace("version=2", "version=3")), { code: "panel-preview-timeout", status: 504 }),
+  ]);
+});
+
+test("the product preview only reports a recoverable problem to the opted-in panel", async () => {
+  const incoming = new Headers();
+  const loader = loadSource("src/lib/storefront-experience/server.ts", {
+    "next/headers": { headers: async () => incoming },
+    "./runtime": runtime,
+  });
+  let failure = new runtime.StorefrontExperienceError("panel-preview-timeout", 504);
+  const { default: preview } = loadSource("src/app/layout.tsx", {
+    "next/font/google": { Outfit: () => ({ variable: "preview-font" }) },
+    "./globals.css": {},
+    "@/providers": {},
+    "@utils/helper": {},
+    "@utils/metadata": {},
+    "@/providers/ReactQueryProvider": {},
+    "@/app/portal/PortalShell": {},
+    "@/utils/server/request-base-url": {},
+    "@/utils/server/storefront-seo": {},
+    "@/utils/server/storefront-locale": { getStorefrontLocaleCode: () => assert.fail("failed preview must not read the storefront locale") },
+    "@/lib/storefront-experience/runtime": runtime,
+    "next/headers": { headers: async () => incoming },
+    "@/lib/storefront-experience/server": {
+      getNextPublishedPreview: async () => { throw failure; },
+      getNextPreviewExperience: async () => { throw failure; },
+      panelPreviewProblem: loader.panelPreviewProblem,
+    },
+    "next/navigation": { notFound: () => { throw new Error("not found fixture"); } },
+  });
+
+  incoming.set(runtime.PUBLISHED_PREVIEW_QUERY_HEADER, "signed-preview-fixture");
+  const render = () => preview({ children: null });
+  const marker = async () => (await render()).props.children[0].props.children;
+  await assert.rejects(render, /not found fixture/);
+  incoming.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  const timeout = await marker();
+  assert.equal(timeout.type, "meta");
+  assert.deepEqual(timeout.props, { name: "jectstore-panel-preview-error", content: "timeout" });
+  failure = new runtime.StorefrontExperienceError("published-preview-backend", 404);
+  await assert.rejects(render, /not found fixture/);
+  failure = new runtime.StorefrontExperienceError("published-preview-backend", 503);
+  assert.equal((await marker()).props.content, "unavailable");
+
+  incoming.delete(runtime.PUBLISHED_PREVIEW_QUERY_HEADER);
+  incoming.set(runtime.PREVIEW_QUERY_HEADER, "signed-draft-fixture");
+  failure = new runtime.StorefrontExperienceError("panel-preview-timeout", 504);
+  assert.equal((await marker()).props.content, "timeout");
+  failure = new runtime.StorefrontExperienceError("backend-404", 404);
+  await assert.rejects(render, /not found fixture/);
 });
 
 test("[HTTP] actual fixed-origin HTTP transport preserves tenant Host and refuses redirects and empty responses", async (t) => {
@@ -840,8 +968,41 @@ test("Clásica loads only an explicitly configured six-digit color from a real N
   assert.equal(parsed({ brand_color: "#C6F432", brand_color_configured: true, document: null, engine: "visual", base_key: "visual-debut" }).brand_color, undefined);
 });
 
+test("Clásica forwards an optional published policy list from the experience to the footer", async () => {
+  let current;
+  const layout = loadSource("src/app/(public)/layout.tsx", {
+    "@/components/layout/StorefrontShell": { default: "StorefrontShell", __esModule: true },
+    "@/lib/storefront-experience/server": { getStorefrontExperience: async () => current },
+    "@/utils/server/storefront-seo": { getStorefrontSeoPayload: async () => null },
+    "./error-context": { StorefrontErrorNameProvider: "StorefrontErrorNameProvider" },
+  }).default;
+  const shell = loadSource("src/components/layout/StorefrontShell.tsx", {
+    "next/headers": { headers: async () => new Headers() },
+    "./footer": { default: "footer", __esModule: true },
+    "./navbar": { default: "nav", __esModule: true },
+    "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
+    "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
+  }).default;
+  for (const [input, expected] of [
+    [undefined, undefined],
+    [[1, 2], undefined],
+    [[1, "privacy-policy"], undefined],
+    [[], []],
+    [["REFUND-POLICY", "return-policy"], ["refund-policy", "return-policy"]],
+  ]) {
+    const payload = experience(input === undefined ? {} : { published_policies: input });
+    current = runtime.parseStorefrontExperience(payload);
+    assert.equal(Object.hasOwn(current, "published_policies"), expected !== undefined, JSON.stringify(input));
+    const view = await layout({ children: null });
+    const result = await shell(nodes(view, "StorefrontShell")[0].props);
+    assert.deepEqual(nodes(result, "footer")[0].props.publishedPolicies, expected);
+  }
+});
+
 test("the same storefront shell applies a readable action color in the public page and signed previews", async () => {
+  const requestHeaders = new Headers();
   const shellMocks = {
+    "next/headers": { headers: async () => requestHeaders },
     "./footer": { default: "footer", __esModule: true },
     "./navbar": { default: "nav", __esModule: true },
     "@/components/common/whatsapp/FloatingWhatsAppButton": { default: "button", __esModule: true },
@@ -852,6 +1013,10 @@ test("the same storefront shell applies a readable action color in the public pa
   const unbranded = await shell({ document });
   assert.equal(unbranded.props["data-sf-brand"], undefined);
   assert.equal(unbranded.props.style, undefined);
+  assert.equal(nodes(unbranded, "nav")[0].props.panelPreview, false);
+  requestHeaders.set(runtime.PANEL_PREVIEW_PROTOCOL_HEADER, "2");
+  assert.equal(nodes(await shell({ document }), "nav")[0].props.panelPreview, true);
+  requestHeaders.delete(runtime.PANEL_PREVIEW_PROTOCOL_HEADER);
   assert.equal((await shell({ document, brandColor: "#AAAAAA;}body{color:red" })).props.style, undefined);
   const lime = await shell({ document, brandColor: "#C6F432" });
   assert.equal(lime.props["data-sf-brand"], "");
@@ -1000,8 +1165,30 @@ test("seeded carousels repeat only the products that were actually shown in a pr
   assert.equal(await Carousel({ ...all, excludeFrom: [recent, featured], currency: "USD" }), null);
 });
 
+test("the product-card title and image link to the same catalogue detail", () => {
+  const jsx = { jsx: element, jsxs: element, Fragment: "Fragment" };
+  const { ProductCard } = loadSource("src/components/catalog/product/ProductCard.tsx", {
+    "react/jsx-runtime": jsx,
+    "@/components/common/StorefrontLink": { __esModule: true, default: "Link" },
+    "@/components/theme/ui/grid/Grid": { __esModule: true, default: { Item: "GridItem" } },
+    "@/components/theme/ui/AddToCartButton": { __esModule: true, default: "AddToCartButton" },
+    "@/components/common/NextImage": { NextImage: "Image" },
+    "@/components/theme/ui/Price": { Price: "Price" },
+  });
+  const product = { id: "1", name: "Producto", type: "simple", urlKey: "producto", isSaleable: true };
+  const markup = ProductCard({ product, imageUrl: "/image.webp", price: "90", currency: "COP" });
+  const [heading] = nodes(markup, "h3");
+  const [titleLink] = nodes(heading, "Link");
+  const imageLink = nodes(markup, "Link").find(({ props }) => nodes(props.children, "Image").length === 1);
+  assert.ok(titleLink);
+  assert.ok(imageLink);
+  assert.equal(titleLink.props.children, product.name);
+  assert.equal(titleLink.props.href, "/product/producto");
+  assert.equal(imageLink.props.href, titleLink.props.href);
+});
+
 test("carousel preserves catalog salability through both actual product-card CTAs", async () => {
-  const products = [true, false, null, undefined].map((isSaleable, index) => ({
+  const products = [true, false, "0", "false", null, undefined].map((isSaleable, index) => ({
     id: String(index + 1), sku: `sku${index}`, name: `Product ${index}`, urlKey: `product-${index}`,
     price: "123.45", type: "simple", isSaleable,
   }));
@@ -1039,17 +1226,23 @@ test("carousel preserves catalog salability through both actual product-card CTA
     return { ...node, props: { ...node.props, children: expand(node.props?.children) } };
   };
   const rendered = await carousel({ options: { title: "Products", filters: {} }, layout: "grid", currency: "COP" });
-  assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, null, undefined]);
-  const buttons = nodes(expand(rendered), "button");
-  assert.equal(buttons.length, 8, "Desktop and mobile both retain their existing CTA");
+  assert.deepEqual(rendered.props.products.map((product) => product.isSaleable), [true, false, "0", "false", null, undefined]);
+  const cards = nodes(expand(rendered), "GridItem");
+  assert.equal(cards.length, products.length);
   for (const [index, product] of products.entries()) {
-    for (const button of buttons.slice(index * 2, index * 2 + 2)) {
+    const card = cards[index];
+    const buttons = nodes(card, "button");
+    const explicitlyOutOfStock = [false, "0", "false"].includes(product.isSaleable);
+    assert.equal(buttons.length, explicitlyOutOfStock ? 0 : 2);
+    assert.equal(nodes(card, "Link")[0].props.href, `/product/${product.urlKey}`);
+    for (const button of buttons) {
+      assert.equal(button.props["aria-label"], `Agregar ${product.name} al carrito`);
       assert.equal(button.props["aria-disabled"], product.isSaleable !== true);
       button.props.onClick();
     }
   }
   assert.deepEqual(added, [{ productId: "1", quantity: 1, token: undefined }, { productId: "1", quantity: 1, token: undefined }]);
-  assert.equal(warnings.length, 6, "Unavailable or unknown catalog state never dispatches an add-to-cart action");
+  assert.equal(warnings.length, 4, "Unknown catalog state never dispatches an add-to-cart action");
 });
 
 function frameClock() {
@@ -1158,4 +1351,158 @@ test("staging checkout override accepts only one registered style of QA hostname
   process.env.NEXT_PUBLIC_LANDLORD_HOST = "app.example.test";
   process.env.STOREFRONT_STAGING_QA_NEXT_HOST = qa;
   assert.equal(runtime.usesNextCheckoutForStagingQa(qa), false);
+});
+
+test("Storefront email links only return to a local numeric order route", () => {
+  const { orderLoginDestination, ORDER_LINK_PATH, storefrontCustomerLinksEnabled } = loadSource("src/utils/customer-links");
+  assert.equal(orderLoginDestination(`${ORDER_LINK_PATH}/1043`), `${ORDER_LINK_PATH}/1043`);
+  for (const value of [
+    null, "//outside.example/path", "/\\outside.example", `${ORDER_LINK_PATH}/../../checkout`,
+    `${ORDER_LINK_PATH}/1?token=redacted`, `${ORDER_LINK_PATH}/2147483648`, `${ORDER_LINK_PATH}/0`,
+  ]) assert.equal(orderLoginDestination(value), "/");
+  assert.equal(typeof storefrontCustomerLinksEnabled(), "boolean");
+});
+
+test("Storefront email links keep guest and customer order operations distinct", async () => {
+  const calls = [];
+  const api = loadSource("src/utils/server/customer-links", {
+    "@/utils/bagisto": {
+      bagistoFetchNoSession: async (call) => {
+        calls.push(call);
+        const field = call.operationName[0].toLowerCase() + call.operationName.slice(1);
+        return { body: { data: { [field]: null } } };
+      },
+    },
+  });
+  await api.readGuestOrder(1043, "QA signed reference");
+  await api.readCustomerOrder(1043, "QA buyer session");
+  const [guest, customer] = calls;
+  assert.equal(guest.operationName, "ReadStorefrontGuestOrder");
+  assert.deepEqual(Object.keys(guest.variables).sort(), ["id", "token"]);
+  assert.match(guest.query, /shippingAddress \{ address city \}/);
+  assert.equal(guest.headers, undefined);
+  assert.equal(customer.operationName, "ReadStorefrontCustomerOrder");
+  assert.deepEqual(customer.variables, { id: 1043 });
+  assert.match(customer.query, /shippingAddress \{ firstName lastName address city state \}/);
+  assert.equal(customer.headers.Authorization, "Bearer QA buyer session");
+  assert.ok(calls.every((call) => call.cache === "no-store"));
+});
+
+test("Storefront email links discard private address fields for signed orders and hide absent fulfillment data", () => {
+  const { presentOrder } = loadSource("src/components/customer/order/order-presentation");
+  const order = {
+    number: "1043",
+    stage: "EN_REPARTO",
+    deliveredAt: null,
+    customerFirstName: null,
+    currencyCode: "COP",
+    subtotal: "119000",
+    shippingAmount: "0",
+    total: "119000",
+    paymentMethod: "cashondelivery",
+    paymentStatus: "POR_COBRAR",
+    shipments: [{ shippedAt: "2026-11-20T12:15:00-05:00", outForDeliveryAt: null, trackingUrl: "http://example.test" }],
+    shippingAddress: { firstName: "QA", lastName: "QA apellido", address: "QA dirección", city: "Medellín", state: "Antioquia" },
+    items: [],
+  };
+  const guest = presentOrder(order, true);
+  assert.equal(guest.address, "QA dirección, Medellín");
+  assert.equal(guest.title, "Tu pedido va en camino");
+  assert.equal(guest.shipments[0].outForDelivery, undefined);
+  assert.equal(guest.shipments[0].trackingUrl, undefined);
+  assert.equal(guest.paymentStatus, "Pagas al recibir");
+  const customer = presentOrder(order, false);
+  assert.equal(customer.address, "QA QA apellido, QA dirección, Medellín, Antioquia");
+});
+
+test("Storefront email links bind a password form to the proof it was rendered for", () => {
+  const { passwordLinkBinding } = loadSource("src/utils/server/customer-links", { "@/utils/bagisto": {} });
+  const proof = { token: "QA first activation reference", email: "qa@example.test" };
+  assert.equal(passwordLinkBinding(proof), passwordLinkBinding({ ...proof }));
+  assert.notEqual(passwordLinkBinding(proof), passwordLinkBinding({ ...proof, email: "qa-other@example.test" }));
+  assert.notEqual(passwordLinkBinding(proof), passwordLinkBinding({ ...proof, token: "QA second activation reference" }));
+});
+
+test("Storefront email links scrub signed order URLs and preserve the upstream limit", async (t) => {
+  env(t, { STOREFRONT_CUSTOMER_LINKS_ENABLED: "true" });
+  const { NextRequest } = require("next/server");
+  const httpErrors = loadSource("src/utils/server/storefront-http-error");
+  const { prepareCustomerLink } = loadSource("src/utils/server/customer-link-proxy", {
+    "./customer-links": {
+      readGuestOrder: async () => { throw new httpErrors.StorefrontRateLimited("37"); },
+    },
+    "@/utils/server/storefront-http-error": httpErrors,
+  });
+  const path = "/customer/account/orders/view/1043";
+  const opening = await prepareCustomerLink(
+    new NextRequest(`https://tenant.test${path}?token=qa-proof`), "tenant.test", new Headers(),
+  );
+  assert.equal(new URL(opening.headers.get("location")).search, "");
+  assert.match(opening.headers.get("set-cookie"), /Path=\/customer\/account\/orders\/view\/1043; Secure; HttpOnly; SameSite=lax/i);
+  assert.equal(opening.headers.get("referrer-policy"), "no-referrer");
+
+  const limited = await prepareCustomerLink(
+    new NextRequest(`https://tenant.test${path}`, { headers: { cookie: "storefront_order_link=qa-proof" } }),
+    "tenant.test", new Headers(),
+  );
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "37");
+  assert.equal(limited.headers.get("cache-control"), "private, no-store");
+});
+
+test("Clásica sends legacy customer links and their native forms to Laravel while the new views are off", async (t) => {
+  const origin = await startHttpFixture(t, (_req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(experience()));
+  });
+  env(t, {
+    STOREFRONT_RUNTIME_SIGNING_KEY: KEY,
+    STOREFRONT_BACKEND_ORIGIN: origin,
+    STOREFRONT_NATIVE_ORIGIN: origin,
+    STOREFRONT_EXPERIENCES_ENABLED: "true",
+    STOREFRONT_EXPERIENCE_HOST_POLICY: "backend-registered",
+    STOREFRONT_CUSTOMER_LINKS_ENABLED: "false",
+    NEXTAUTH_SECRET: "",
+  });
+  const { NextRequest } = require("next/server");
+  const { proxy } = loadSource("src/proxy.ts", {
+    "@/lib/storefront-experience/runtime": runtime,
+    "@/utils/server/customer-link-proxy": { prepareCustomerLink: async () => undefined },
+  });
+  const request = (path, method = "GET") => proxy(new NextRequest(`https://${HOST}${path}`, {
+    method,
+    headers: { host: HOST, "x-jectstore-native-host": "other.example.test" },
+  }));
+
+  for (const [path, method] of [
+    ["/customer/reset-password/qa-fixture?email=qa%40example.test", "GET"],
+    ["/customer/reset-password/qa-fixture", "HEAD"],
+    ["/customer/reset-password", "POST"],
+    ["/customer/forgot-password?enlace=vencido", "GET"],
+    ["/customer/forgot-password", "POST"],
+    ["/customer/account/profile", "GET"],
+    ["/customer/account/orders", "GET"],
+    ["/customer/account/orders/view/137", "GET"],
+  ]) {
+    const response = await request(path, method);
+    assert.equal(response.headers.get("x-middleware-rewrite"), origin + path);
+    assert.equal(response.headers.get("x-middleware-request-x-jectstore-native-host"), HOST);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+
+  for (const [path, method] of [
+    ["/customer/login", "GET"],
+    ["/customer/register", "GET"],
+    ["/customer/forget-password", "GET"],
+    ["/customer/reset-password/save", "POST"],
+    ["/customer/account/orders/view/137", "POST"],
+  ]) {
+    assert.equal((await request(path, method)).headers.get("x-middleware-rewrite"), null);
+  }
+
+  process.env.STOREFRONT_CUSTOMER_LINKS_ENABLED = "true";
+  for (const path of ["/customer/reset-password/qa-fixture", "/customer/account/orders/view/137"]) {
+    assert.equal((await request(path)).headers.get("x-middleware-rewrite"), null);
+  }
+  assert.equal((await request("/customer/account/orders")).headers.get("x-middleware-rewrite"), origin + "/customer/account/orders");
 });

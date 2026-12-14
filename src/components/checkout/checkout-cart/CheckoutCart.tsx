@@ -35,7 +35,7 @@ export default function CheckoutCart({ cartItems, selectedShippingRate }: { cart
               </div>
 
               <div className="rounded-full bg-sf-subtle px-3 py-1 text-xs font-semibold text-sf-muted">
-                Checkout seguro
+                Compra segura
               </div>
             </div>
           </div>

@@ -61,6 +61,11 @@ export default function CredentialModal({
 
   const { user } = useAppSelector((state) => state.user);
   const session = { user };
+  const accountName = user?.name?.trim();
+  const accountEmail = user?.email?.trim();
+  const accountTitle = accountName || accountEmail;
+  const showAccountEmail =
+    accountName && accountEmail && accountName.toLowerCase() !== accountEmail.toLowerCase();
 
   const onSubmit = async () => {
     try {
@@ -108,14 +113,18 @@ export default function CredentialModal({
                   size={isDesktop ? "md" : "lg"}
                   className={clsx(!isDesktop && "h-24 w-24 text-large")}
                 />
-                <div className={clsx("flex flex-col justify-center", !isDesktop ? "items-center gap-1" : "items-start")}>
-                  <h4 className={clsx("leading-none dark:text-white", isDesktop ? "font-semibold text-default-500 text-small" : "text-xl font-bold text-black")}>
-                    {session?.user?.name}
-                  </h4>
-                  <h5 className={clsx("tracking-tight dark:text-white", isDesktop ? "text-default-500 text-small" : "text-sm text-gray-500")}>
-                    {session?.user?.email}
-                  </h5>
-                </div>
+                {accountTitle && (
+                  <div className={clsx("flex flex-col justify-center", !isDesktop ? "items-center gap-1" : "items-start")}>
+                    <h4 className={clsx("leading-none dark:text-white", isDesktop ? "font-semibold text-default-500 text-small" : "text-xl font-bold text-black")}>
+                      {accountTitle}
+                    </h4>
+                    {showAccountEmail && (
+                      <h5 className={clsx("tracking-tight dark:text-white", isDesktop ? "text-default-500 text-small" : "text-sm text-gray-500")}>
+                        {accountEmail}
+                      </h5>
+                    )}
+                  </div>
+                )}
               </div>
 
               <p className={clsx("text-default-500 dark:text-white", isDesktop ? "text-small pl-px" : "text-center mt-2")}>

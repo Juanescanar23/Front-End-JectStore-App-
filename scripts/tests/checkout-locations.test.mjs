@@ -98,7 +98,7 @@ test("state envelope accepts canonical grouped arrays and PHP's empty [], never 
   }
 });
 
-function transportFixture(t, responseFor) {
+function transportFixture(t, responseFor, mocks = {}) {
   const previous = process.env.STOREFRONT_BACKEND_ORIGIN;
   process.env.STOREFRONT_BACKEND_ORIGIN = "http://127.0.0.1:9";
   t.after(() => { if (previous === undefined) delete process.env.STOREFRONT_BACKEND_ORIGIN; else process.env.STOREFRONT_BACKEND_ORIGIN = previous; });
@@ -108,6 +108,14 @@ function transportFixture(t, responseFor) {
     const outgoing = new EventEmitter();
     outgoing.end = () => queueMicrotask(() => {
       const config = responseFor(url, options);
+      if (config.waitForAbort) {
+        options.signal.addEventListener("abort", () => outgoing.emit("error", options.signal.reason), { once: true });
+        return;
+      }
+      if (config.error) {
+        outgoing.emit("error", config.error);
+        return;
+      }
       const incoming = new EventEmitter();
       incoming.statusCode = config.status || 200;
       incoming.headers = { "content-type": "application/json", ...config.headers };
@@ -119,7 +127,7 @@ function transportFixture(t, responseFor) {
     });
     return outgoing;
   };
-  const load = loader({ "node:http": { request }, "node:https": { request } });
+  const load = loader({ "node:http": { request }, "node:https": { request }, ...mocks });
   return { load, calls };
 }
 
@@ -134,14 +142,135 @@ test("guest checkout fetches only fixed backend paths with the actual tenant Hos
   }
 });
 
-test("same server module keeps tenant metadata independent, without global response cache", async (t) => {
-  const fixture = transportFixture(t, (url, options) => ({ body: options.headers.Host === "demo.jectstore.com"
-    ? (url.pathname.endsWith("countries") ? { data: [countries.data[0]] } : states)
-    : (url.pathname.endsWith("countries") ? { data: [countries.data[1]] } : states) }));
+test("complete location data is cached for five minutes per tenant", async (t) => {
+  let now = 10_000;
+  t.mock.method(Date, "now", () => now);
+  const fixture = transportFixture(t, (url, options) => {
+    const code = options.headers.Host === "demo.jectstore.com" ? "CO" : "MX";
+    return { body: url.pathname.endsWith("countries") ? { data: countries.data.filter((row) => row.code === code) } : states };
+  });
   const service = fixture.load("src/utils/server/checkout-locations.ts");
-  assert.deepEqual((await service.getCheckoutLocations("demo.jectstore.com")).countries.map((row) => row.code), ["CO"]);
-  assert.deepEqual((await service.getCheckoutLocations("brandealove.jectstore.com")).countries.map((row) => row.code), ["MX"]);
+  const colombian = await Promise.all([
+    service.getCheckoutLocations("demo.jectstore.com"),
+    service.getCheckoutLocations("demo.jectstore.com"),
+  ]);
+  assert.deepEqual(colombian.map((result) => result.countries[0].name), ["Colombia", "Colombia"]);
+  assert.equal((await service.getCheckoutLocations("brandealove.jectstore.com")).countries[0].code, "MX");
+  now += 299_999;
+  assert.deepEqual(await service.getCheckoutLocations("demo.jectstore.com"), colombian[0]);
   assert.equal(fixture.calls.length, 4);
+  now += 1;
+  assert.deepEqual(await service.getCheckoutLocations("demo.jectstore.com"), colombian[0]);
+  assert.equal(fixture.calls.length, 6);
+});
+
+test("visitor locale headers cannot create additional location catalogs", async (t) => {
+  let locale = "es";
+  let channelReads = 0;
+  const fixture = transportFixture(t, (url) => ({ body: url.pathname.endsWith("countries") ? countries : states }), {
+    "next/headers": { headers: async () => new Headers(locale ? { "X-Locale": locale } : {}) },
+    "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
+    "@/utils/server/tenant-runtime": { getRuntimeHost: async () => "demo.jectstore.com" },
+    "./storefront-default-channel": {
+      getStorefrontDefaultChannel: async () => {
+        channelReads++;
+        return null;
+      },
+    },
+  });
+  const { GET } = fixture.load("src/app/api/checkout/locations/route.ts");
+  const warm = await GET();
+  assert.equal(warm.status, 200);
+  assert.deepEqual(await warm.json(), catalog);
+
+  for (let index = 0; index < 128; index++) {
+    locale = `zz-t${index}`;
+    assert.equal((await GET()).status, 200);
+  }
+  locale = "es";
+  assert.deepEqual(await (await GET()).json(), catalog);
+  locale = undefined;
+  assert.deepEqual(await (await GET()).json(), catalog);
+  assert.equal(fixture.calls.length, 2);
+  for (const { options } of fixture.calls) assert.equal(options.headers["X-Locale"], undefined);
+  assert.equal(channelReads, 0);
+});
+
+test("an unavailable Laravel after expiry serves the last complete catalog and can refresh on recovery", async (t) => {
+  let now = 10_000;
+  t.mock.method(Date, "now", () => now);
+  let unavailable = false;
+  let nextCountries = countries;
+  const fixture = transportFixture(t, (url) => {
+    if (url.pathname.endsWith("countries")) return { body: nextCountries };
+    return unavailable ? { status: 502 } : { body: states };
+  }, {
+    "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
+    "@/utils/server/tenant-runtime": { getRuntimeHost: async () => "demo.jectstore.com" },
+    "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+  });
+  const { GET } = fixture.load("src/app/api/checkout/locations/route.ts");
+  assert.deepEqual(await (await GET()).json(), catalog);
+
+  now += 300_000;
+  unavailable = true;
+  nextCountries = { data: countries.data.filter((country) => country.code !== "SG") };
+  const staleResponses = await Promise.all([GET(), GET()]);
+  for (const response of staleResponses) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await response.json(), catalog);
+  }
+  assert.equal(fixture.calls.length, 5);
+
+  unavailable = false;
+  const freshCatalog = helper.parseCheckoutLocations(nextCountries, states);
+  assert.deepEqual(await (await GET()).json(), freshCatalog);
+  assert.deepEqual(await (await GET()).json(), freshCatalog);
+  assert.equal(fixture.calls.length, 7);
+});
+
+test("a slow countries response retries only that request and can recover", async (t) => {
+  t.mock.method(AbortSignal, "timeout", (milliseconds) => {
+    assert.equal(milliseconds, 5000);
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new Error("simulated timeout")), 5);
+    return controller.signal;
+  });
+  let attempts = 0;
+  const fixture = transportFixture(t, (url) => url.pathname.endsWith("countries")
+    ? (++attempts === 1 ? { waitForAbort: true } : { body: countries })
+    : { body: states });
+  const service = fixture.load("src/utils/server/checkout-locations.ts");
+  assert.deepEqual(await service.getCheckoutLocations("demo.jectstore.com"), catalog);
+  assert.equal(attempts, 2);
+  assert.equal(fixture.calls.length, 3);
+});
+
+test("two upstream failures return 503, then an explicit retry can recover", async (t) => {
+  const host = "demo.jectstore.com";
+  let attempts = 0;
+  let unavailable = true;
+  const fixture = transportFixture(t, (url) => {
+    if (url.pathname.endsWith("states")) return { body: states };
+    attempts += 1;
+    if (!unavailable) return { body: countries };
+    return attempts === 1 ? { error: new Error("simulated connection failure") } : { status: 502 };
+  }, {
+    "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
+    "@/utils/server/tenant-runtime": { getRuntimeHost: async () => host },
+    "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+  });
+  const { GET } = fixture.load("src/app/api/checkout/locations/route.ts");
+  const failed = await GET();
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.get("cache-control"), "private, no-store");
+  assert.equal(attempts, 2);
+  unavailable = false;
+  const recovered = await GET();
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(await recovered.json(), catalog);
+  assert.equal(attempts, 3);
 });
 
 test("valid countries plus malformed state envelope fail closed rather than becoming optional free text", async (t) => {
@@ -185,6 +314,8 @@ test("guest address fields are explicit for billing and shipping, with no silent
   assert.match(source, /checkoutRegionCode\(shipping.country, shipping.state, locations\)/);
   assert.match(source, /keepDirtyValues:\s*true/);
   assert.match(source, /Tus datos siguen en el formulario/);
+  assert.match(source, /disabled=\{locationsError\}/);
+  assert.doesNotMatch(source, /pending=\{[^}]*locationsError/);
 });
 
 function arrowFromSource(relative, variable, scope, property = null) {

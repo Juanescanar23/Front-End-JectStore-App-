@@ -5,6 +5,7 @@ import { request as httpsRequest } from "node:https";
 import type { ProductNode } from "@/components/catalog/type";
 import { parseNextStorefrontDocument, type NextStorefrontDocument } from "./document";
 import { readBrandColor } from "./brand";
+import { readSample, ROUTE_HEADER, SAMPLE_HEADER, timeBackend, type RequestSample } from "./request-timing";
 
 export const EXPERIENCE_COOKIE = "jectstore_experience";
 export const EXPERIENCE_REQUEST_HEADER = "x-jectstore-request-selection";
@@ -14,6 +15,7 @@ export const REQUEST_PIN_MAX_AGE = 60;
 export const PREVIEW_PATH = "/__storefront-next-preview";
 export const PUBLISHED_PREVIEW_SCOPE_HEADER = "x-jectstore-next-published-preview-scope";
 export const PUBLISHED_PREVIEW_QUERY_HEADER = "x-jectstore-next-published-preview-query";
+export const PANEL_PREVIEW_PROTOCOL_HEADER = "x-jectstore-panel-preview-protocol";
 export const PUBLISHED_PREVIEW_PATHS = {
   home: "/__storefront-next-published-preview",
   product: "/__storefront-next-product-preview",
@@ -70,6 +72,7 @@ export type StorefrontExperience = {
   continuity_advanced_from?: number | null;
   legal_redirect?: string | null;
   legal_redirects?: Record<string, unknown>;
+  published_policies?: readonly string[];
   social_links?: StorefrontSocialLinks;
 };
 
@@ -297,10 +300,19 @@ export function parseStorefrontExperience(value: unknown, preview = false): Stor
     try { document = parseNextStorefrontDocument(data.document); }
     catch { throw new StorefrontExperienceError("document-contract"); }
   }
-  const { brand_color, brand_color_configured, social_links, ...experience } = data;
+  const { brand_color, brand_color_configured, social_links, published_policies, ...experience } = data;
   const brandColor = data.engine === "next" && document && brand_color_configured === true
     ? readBrandColor(brand_color) : null;
-  return { ...experience, channel, document, ...(social_links !== undefined ? { social_links: publicSocialLinks(social_links) } : {}), ...(brandColor ? { brand_color: brandColor } : {}) } as StorefrontExperience;
+  const publishedPolicies = Array.isArray(published_policies)
+    && published_policies.every((slug): slug is string => typeof slug === "string")
+    ? published_policies.map((slug) => slug.toLowerCase())
+    : undefined;
+  return {
+    ...experience, channel, document,
+    ...(social_links !== undefined ? { social_links: publicSocialLinks(social_links) } : {}),
+    ...(brandColor ? { brand_color: brandColor } : {}),
+    ...(publishedPolicies !== undefined ? { published_policies: publishedPolicies } : {}),
+  } as StorefrontExperience;
 }
 
 /** Configuration chooses the network destination. Request hosts only scope tenancy. */
@@ -392,13 +404,15 @@ export async function fetchPublishedPreview(
   if (canonicalExperienceHost(host) !== host || !cookie) throw new StorefrontExperienceError("published-preview-forbidden", 403);
   const url = new URL(`/api/storefront/next-published-preview/${scope}`, configuredOrigin("backend"));
   url.search = validatePublishedPreviewQuery(query, scope, host);
+  const deadline = AbortSignal.timeout(5000);
   let response: Response;
   try {
     response = await fetcher(url, {
       method: "GET", headers: { Accept: "application/json", Host: host, Cookie: cookie, "Cache-Control": "no-store" },
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+      cache: "no-store", redirect: "error", signal: deadline,
     });
   } catch {
+    if (deadline.aborted) throw new StorefrontExperienceError("panel-preview-timeout", 504);
     throw new StorefrontExperienceError("published-preview-backend");
   }
   if (!response.ok) throw new StorefrontExperienceError("published-preview-backend", response.status);
@@ -428,8 +442,9 @@ export async function fetchPublishedPreview(
 }
 
 function draftProduct(value: unknown, id: number, currency: string): ProductNode {
-  const { id: projectedId, type, name, short_description, description_html, price, media } = object(value);
+  const { id: projectedId, type, name, short_description, description_html, price, media, availability, category } = object(value);
   const { amount, currency: priceCurrency } = object(price);
+  const state = availability === undefined ? undefined : object(availability).state;
   if (projectedId !== id || typeof type !== "string" || !["simple", "configurable", "virtual", "downloadable", "grouped", "bundle", "booking"].includes(type)
     || typeof name !== "string" || typeof short_description !== "string" || typeof description_html !== "string"
     || !Array.isArray(media) || media.length > 20 || priceCurrency !== currency
@@ -444,10 +459,18 @@ function draftProduct(value: unknown, id: number, currency: string): ProductNode
     }
     return { url: src };
   });
+  const categories = [];
+  if (category !== undefined) {
+    const { name, slug } = object(category);
+    if (typeof name !== "string" || typeof slug !== "string" || !name || !slug) {
+      throw new StorefrontExperienceError("published-preview-product");
+    }
+    categories.push({ name, slug });
+  }
   return {
-    id: String(id), sku: "", type, name, shortDescription: short_description, description: description_html, images,
+    id: String(id), sku: "", type, name, shortDescription: short_description, description: description_html, images, categories,
     storefrontPrice: amount === null ? null : { regular: amount, final: amount, currencyCode: currency },
-    isSaleable: false, reviews: null,
+    isSaleable: state === "available" ? true : state === "out_of_stock" ? false : null, reviews: null,
   };
 }
 
@@ -473,7 +496,7 @@ async function responseJson(response: Response): Promise<unknown> {
  * so Laravel receives the registered tenant Host without trusting public headers.
  * This transport never follows redirects and has no shared/persistent response cache.
  */
-function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> {
+export function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? httpsRequest : httpRequest;
     const request = transport(url, {
@@ -508,7 +531,7 @@ function fixedBackendRequest(url: URL, options: RequestInit): Promise<Response> 
 }
 
 export async function fetchStorefrontExperience({
-  host, incoming = new Headers(), pin, previewQuery, legacyGuestToken, legalAlias, fetcher = fixedBackendRequest,
+  host, incoming = new Headers(), pin, previewQuery, legacyGuestToken, legalAlias, fetcher = fixedBackendRequest, sample,
 }: {
   host: string;
   incoming?: Headers;
@@ -517,6 +540,7 @@ export async function fetchStorefrontExperience({
   legacyGuestToken?: string;
   legalAlias?: string;
   fetcher?: (url: URL, options: RequestInit) => Promise<Response>;
+  sample?: RequestSample;
 }): Promise<StorefrontExperience> {
   if (canonicalExperienceHost(host) !== host) throw new StorefrontExperienceError("host", 400);
   const preview = previewQuery !== undefined;
@@ -535,22 +559,27 @@ export async function fetchStorefrontExperience({
   if (language && language.length <= 256) requestHeaders.set("accept-language", language);
   const cookie = incoming.get("cookie");
   if (preview && cookie) requestHeaders.set("cookie", cookie);
+  const measurement = sample ?? (pin && !preview
+    ? readSample(host, incoming.get(SAMPLE_HEADER), incoming.get(ROUTE_HEADER)) : undefined);
+  const deadline = AbortSignal.timeout(preview ? DRAFT_EXPERIENCE_TIMEOUT_MS : PUBLISHED_EXPERIENCE_TIMEOUT_MS);
   try {
-    const response = await fetcher(url, {
+    const read = () => fetcher(url, {
       method: "GET", headers: requestHeaders, cache: "no-store", redirect: "error",
-      signal: AbortSignal.timeout(preview ? DRAFT_EXPERIENCE_TIMEOUT_MS : PUBLISHED_EXPERIENCE_TIMEOUT_MS),
+      signal: deadline,
     });
+    const response = await (measurement && !preview ? timeBackend(measurement, "experience_http", requestHeaders, read) : read());
     if (!response.ok) {
       const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
       if (!preview && response.status === 503 && mediaType === "application/json") {
         const closed = parseStorefrontClosure(await responseJson(response));
         if (closed) throw new StorefrontClosedError(closed);
       }
-      throw new StorefrontExperienceError(`backend-${response.status}`);
+      throw new StorefrontExperienceError(`backend-${response.status}`, preview ? response.status : undefined);
     }
     return parseStorefrontExperience(await responseJson(response), preview);
   } catch (error) {
     if (error instanceof StorefrontExperienceError) throw error;
+    if (preview && deadline.aborted) throw new StorefrontExperienceError("panel-preview-timeout", 504);
     throw new StorefrontExperienceError("backend-unreachable");
   }
 }

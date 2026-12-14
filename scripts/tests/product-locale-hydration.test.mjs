@@ -201,7 +201,7 @@ test("the product WhatsApp link has the tenant's absolute URL in SSR and hydrati
 
 test("the product submit control waits for its handlers and for an in-flight add", () => {
   const props = { productSwatchReview: { type: "simple" }, productId: "3", index: {}, userInteracted: false };
-  const render = (hydrated, pending = false) => {
+  const render = (hydrated, pending = false, overrides = {}) => {
     const { AddToCart } = load("src/components/cart/AddToCart.tsx", {
       react: { ...React, useSyncExternalStore: (_subscribe, client, server) => hydrated ? client() : server() },
       "react/jsx-runtime": jsx,
@@ -222,7 +222,7 @@ test("the product submit control waits for its handlers and for an in-flight add
       "@utils/hooks/useVariantInfo": { getVariantInfo: () => ({}) },
       "@utils/helper": { safeParse: value => value },
     });
-    const html = renderToStaticMarkup(React.createElement(AddToCart, props));
+    const html = renderToStaticMarkup(React.createElement(AddToCart, { ...props, ...overrides }));
     return html.match(/<button[^>]+aria-label="Agregar al carrito"[^>]*>/)?.[0] ?? "";
   };
 
@@ -230,4 +230,10 @@ test("the product submit control waits for its handlers and for an in-flight add
   assert.match(render(true, true), / disabled=""/);
   assert.match(render(true), /aria-disabled="false"/);
   assert.doesNotMatch(render(true), / disabled=""/);
+
+  const preview = { panelPreview: true };
+  const available = render(false, false, preview);
+  assert.match(available, /type="button"/);
+  assert.doesNotMatch(available, / disabled=""| hidden=""/);
+  assert.match(render(false, false, { ...preview, isSaleable: false }), / hidden=""/);
 });

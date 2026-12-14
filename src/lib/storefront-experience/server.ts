@@ -2,10 +2,12 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { EXPERIENCE_CONTEXT_HEADER, takeExperience } from "./request-context";
+import { readSample, SAMPLE_HEADER, timeBackend, type PreviewVariant, type RequestSample } from "./request-timing";
 import {
   canonicalExperienceHost, decodeExperiencePin, EXPERIENCE_REQUEST_HEADER,
-  experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience,
-  PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER, StorefrontExperienceError, usesNextCheckoutForStagingQa,
+  experiencesEnabled, experiencesEnabledForHost, fetchPublishedPreview, fetchStorefrontExperience, fixedBackendRequest,
+  PANEL_PREVIEW_PROTOCOL_HEADER, PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_QUERY_HEADER, PUBLISHED_PREVIEW_SCOPE_HEADER,
+  StorefrontExperienceError, usesNextCheckoutForStagingQa,
 } from "./runtime";
 
 /** React memoizes one immutable release for the entire RSC request/shell. */
@@ -46,8 +48,9 @@ export const getNextPreviewExperience = cache(async () => {
   if (!experiencesEnabledForHost(host)) throw new StorefrontExperienceError("preview-disabled", 404);
   const query = incoming.get(PREVIEW_QUERY_HEADER);
   if (!query) throw new StorefrontExperienceError("preview-query", 400);
+  const sample = readSample(host, incoming.get(SAMPLE_HEADER), "preview_home");
   return fetchStorefrontExperience({
-    host, incoming, previewQuery: query,
+    host, incoming, previewQuery: query, fetcher: sample ? measuredPreviewFetch(sample, "draft") : undefined,
   });
 });
 
@@ -60,5 +63,30 @@ export const getNextPublishedPreview = cache(async () => {
   if ((scope !== "home" && scope !== "product") || !query) {
     throw new StorefrontExperienceError("published-preview-query", 400);
   }
-  return fetchPublishedPreview(host, scope, query, incoming.get("cookie"));
+  const cookie = incoming.get("cookie");
+  const sample = readSample(host, incoming.get(SAMPLE_HEADER), scope === "home" ? "preview_home" : "preview_product");
+  if (!sample) return fetchPublishedPreview(host, scope, query, cookie);
+
+  const variant = scope === "product" && new URLSearchParams(query).has("draft") ? "draft" : "published";
+  return fetchPublishedPreview(host, scope, query, cookie, measuredPreviewFetch(sample, variant));
 });
+
+export function panelPreviewProblem(error: unknown, incoming: Headers): "timeout" | "unavailable" | null {
+  if (incoming.get(PANEL_PREVIEW_PROTOCOL_HEADER) !== "2") return null;
+
+  if (error instanceof StorefrontExperienceError) {
+    if (error.status === 404) return null;
+    if (error.code === "panel-preview-timeout") return "timeout";
+  }
+
+  return "unavailable";
+}
+
+function measuredPreviewFetch(sample: RequestSample, variant: PreviewVariant): typeof fixedBackendRequest {
+  return (url, options) => {
+    const outgoing = new Headers(options.headers);
+    return timeBackend(sample, "preview_http", outgoing, () => fixedBackendRequest(url, { ...options, headers: outgoing }), {
+      variant, signal: options.signal,
+    });
+  };
+}

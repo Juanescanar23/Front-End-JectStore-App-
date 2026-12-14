@@ -6,7 +6,6 @@ import { useState } from "react";
 
 import Label from "../Label";
 import { NOT_IMAGE } from "@/utils/constants";
-import { Shimmer } from "@/components/common/Shimmer";
 
 export function GridTileImage({
   active,
@@ -27,23 +26,8 @@ export function GridTileImage({
     position?: "bottom" | "center" | "left";
   };
 } & React.ComponentProps<typeof Image>) {
-  const [imgSrc, setImgSrc] = useState<string | undefined>(src as string);
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
-
-  const loadDone = () => {
-    setTimeout(() => {
-      if (!src) {
-        setImgSrc(NOT_IMAGE);
-      }
-    }, 500);
-    setIsLoaded(true);
-  };
-
-  const handleError = () => {
-    setHasError(true);
-    setImgSrc(NOT_IMAGE);
-  };
+  const [failedSrc, setFailedSrc] = useState<typeof src>();
+  const hasError = src === failedSrc;
 
   return (
     <div
@@ -55,28 +39,15 @@ export function GridTileImage({
         }
       )}
     >
-      {!isLoaded && (
-        <Shimmer
-          className="absolute inset-0 z-0"
-          width="100%"
-          height="100%"
-          rounded="lg"
-        />
-      )}
-
-      {imgSrc ? (
+      {src ? (
         <Image
-          src={imgSrc}
+          src={hasError ? NOT_IMAGE : src}
           alt={alt ?? ""}
-          placeholder="blur"
-          blurDataURL={NOT_IMAGE}
-          onError={handleError}
-          onLoad={loadDone}
+          onError={() => setFailedSrc(src)}
           {...props}
           className={clsx(
             "duration-700 truncate h-full transition group-hover:scale-105 w-full object-cover ease-in-out",
             hasError ? "bg-contain!" : "",
-            isLoaded ? "opacity-100" : "opacity-0",
             className
           )}
         />

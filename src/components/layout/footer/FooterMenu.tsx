@@ -5,8 +5,9 @@ import { isArray } from "@/utils/type-guards";
 import { safeParse } from "@/utils/helper";
 import { pickTranslationByLocale } from "@/utils/theme-translation";
 import { getStorefrontLocaleCode } from "@/utils/server/storefront-locale";
+import { getRequestBaseUrl } from "@/utils/server/request-base-url";
 import type { NextFooterSettings } from "@/lib/storefront-experience/document";
-import { canonicalFooterColumns, resolveFooterHref } from "@/utils/cms-links";
+import { canonicalFooterColumns, resolveFooterHref, storefrontPolicySlug } from "@/utils/cms-links";
 
 const FooterMenuItem = ({ item, explicitUrl = false }: { item: ThemeOptions; explicitUrl?: boolean }) => {
   if (item.url?.trim() === "#") return null;
@@ -29,14 +30,19 @@ export default async function FooterMenu({
   menu,
   editorial,
   legalRedirects,
+  publishedPolicies,
 }: {
   menu: ThemeCustomizationNode[];
   editorial?: NextFooterSettings["columns"];
   legalRedirects?: Record<string, unknown>;
+  publishedPolicies?: readonly string[];
 }) {
   if (!editorial && (!menu || menu.length === 0)) return null;
 
-  const localeCode = await getStorefrontLocaleCode();
+  const [localeCode, storefrontUrl] = await Promise.all([
+    getStorefrontLocaleCode(),
+    publishedPolicies === undefined ? null : getRequestBaseUrl(),
+  ]);
 
   const firstMenu = menu[0];
   const translations = firstMenu?.translations || [];
@@ -45,9 +51,23 @@ export default async function FooterMenu({
     typeof firstTranslation?.options === "string"
       ? safeParse(firstTranslation.options)
       : firstTranslation?.options;
-  const columns = canonicalFooterColumns(editorial ?? (
+  const configuredColumns = canonicalFooterColumns(editorial ?? (
     channels && typeof channels === "object" ? (channels as FooterColumns) : null
   ), legalRedirects);
+
+  const published = publishedPolicies === undefined ? undefined : new Set(publishedPolicies);
+  const visibleLinks = (items?: ThemeOptions[]) => {
+    if (!published || !Array.isArray(items)) return items;
+    return items.filter(({ url }) => {
+      const slug = storefrontPolicySlug(url, storefrontUrl);
+      return !slug || published.has(slug);
+    });
+  };
+  const columns = {
+    column_1: visibleLinks(configuredColumns?.column_1),
+    column_2: visibleLinks(configuredColumns?.column_2),
+    column_3: visibleLinks(configuredColumns?.column_3),
+  };
 
   return (
     <div className="flex justify-between gap-x-8 lg:gap-x-[50px]">

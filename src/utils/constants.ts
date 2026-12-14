@@ -141,6 +141,15 @@ export const configHeader = [
       },
     ],
   },
+  // Email links carry private credentials before their same-store redirect.
+  ...["/customer/reset-password/:path*", "/customer/account/orders/view/:path*"].map((source) => ({
+    source,
+    headers: [
+      { key: "Cache-Control", value: "private, no-store" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+    ],
+  })),
   // Next.js static assets - long cache with immutable
   {
     source: "/_next/static/:path*",
@@ -182,6 +191,14 @@ export const configHeader = [
         key: "Cache-Control",
         value: "public, max-age=31536000, immutable",
       },
+    ],
+  },
+  {
+    // Only the shipped preview fonts can be read from the sandbox's opaque origin.
+    source: "/fonts/panel-preview/v1/:path*",
+    headers: [
+      { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+      { key: "Access-Control-Allow-Origin", value: "*" },
     ],
   },
   {
