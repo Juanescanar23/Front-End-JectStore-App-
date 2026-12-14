@@ -7,6 +7,7 @@ import React from "react";
 import * as jsx from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
+import { startHttpFixture } from "./fixtures/http-loopback.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 function load(relative, dependencies = {}, globals = {}) {
@@ -61,6 +62,33 @@ const clientDependencies = {
     SOLD_OUT_WHATSAPP_HELPER: "Synthetic fixture",
   },
 };
+const productInfoDependencies = {
+  "@/utils/whatsapp": whatsapp,
+  "@/utils/server/storefront-currency": { getStorefrontMoneyLocale: async () => "es-CO" },
+  "@/utils/storefront-money": money,
+  "@utils/helper": clientDependencies["@utils/helper"],
+};
+
+const loadAddToCart = (hydrated, pending = false) => load("src/components/cart/AddToCart.tsx", {
+  react: { ...React, useSyncExternalStore: (_subscribe, client, server) => hydrated ? client() : server() },
+  "react/jsx-runtime": jsx,
+  "@heroicons/react/24/outline": { MinusIcon: empty, PlusIcon: empty },
+  clsx: interop(() => ""),
+  "next/navigation": { useSearchParams: () => new URLSearchParams() },
+  "react-hook-form": {
+    useForm: () => ({
+      control: {},
+      register: () => ({}),
+      handleSubmit: handler => handler,
+      setValue: () => {},
+    }),
+    useWatch: () => 1,
+  },
+  "@utils/hooks/useAddToCart": { useAddProduct: () => ({ isCartLoading: pending }) },
+  "@components/common/icons/LoadingDots": interop(empty),
+  "@utils/hooks/useVariantInfo": { getVariantInfo: () => ({}) },
+  "@utils/helper": { safeParse: value => value },
+});
 
 test("the incumbent browser detector demonstrates why a Node navigator cannot choose SSR copy", () => {
   const server = load("src/utils/storefront-copy.ts", {}, { navigator: { language: "en-US" } });
@@ -138,13 +166,13 @@ test("the real server boundary passes the existing request locale, with the same
   for (const value of ["es", "en-CA", undefined]) {
     const calls = [];
     const product = load("src/components/catalog/product/ProductInfo.tsx", {
+      ...productInfoDependencies,
       "react/jsx-runtime": jsx,
       "./ProductDescription": { ProductDescription: empty },
       "@/utils/hooks/getProductSwatchAndReview": { getProductWithSwatchAndReview: async slug => { calls.push(slug); return null; } },
       "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => null },
       "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => value },
       "@/utils/server/request-base-url": { getRequestBaseUrl: async () => null },
-      "@/utils/whatsapp": whatsapp,
     }).default;
     const element = await product(props);
     assert.equal(element.props.localeCode, value || "es");
@@ -177,13 +205,13 @@ test("the product WhatsApp link has the tenant's absolute URL in SSR and hydrati
       "next/headers": { headers: async () => new Headers({ host, "x-forwarded-host": host, "x-forwarded-proto": "https" }) },
     });
     const product = load("src/components/catalog/product/ProductInfo.tsx", {
+      ...productInfoDependencies,
       "react/jsx-runtime": jsx,
       "./ProductDescription": { ProductDescription: server },
       "@/utils/hooks/getProductSwatchAndReview": { getProductWithSwatchAndReview: async () => null },
       "@/utils/server/tenant-whatsapp": { getTenantWhatsAppConfig: async () => tenantWhatsApp },
       "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
       "@/utils/server/request-base-url": requestBase,
-      "@/utils/whatsapp": whatsapp,
     }).default;
     const element = await product({ ...props, slug });
     const html = renderToStaticMarkup(element);
@@ -198,30 +226,92 @@ test("the product WhatsApp link has the tenant's absolute URL in SSR and hydrati
   }
 });
 
+test("Clásica renders the tenant's WhatsApp copy for product inquiry and purchase", async (t) => {
+  const config = {
+    enabled: true,
+    wa_base_url: "https://wa.me/12025550186?text=Saludo+general",
+    labels: { inquiry: "Predeterminado de Laravel", purchase: "Predeterminado de Laravel" },
+    product_buttons: {
+      store_name: "Tienda Café",
+      inquiry: { label: "Preguntar por la talla", message: "Hola {STORE_NAME}, ¿tienen {product_name}? 🧵\nSKU: {product_sku}\nPrecio: {PRODUCT_PRICE}\n{product_url}" },
+      purchase: { label: "Encargar por WhatsApp", message: "Quiero comprar {PRODUCT_NAME}.\nSKU: {PRODUCT_SKU}\n{PRODUCT_URL}" },
+    },
+  };
+  const origin = await startHttpFixture(t, (req, res) => {
+    const { pathname, searchParams } = new URL(req.url, "http://fixture.test");
+    assert.equal(pathname, "/api/storefront/whatsapp-config");
+    const host = searchParams.get("host");
+    const payload = { ...config, allows_checkout: host !== "purchase.example.test" };
+    if (host === "unconfigured.example.test") payload.product_buttons = null;
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(payload));
+  });
+  const { ProductDescription } = load("src/components/catalog/product/ProductDescription.tsx", {
+    ...clientDependencies,
+    "@/components/cart/AddToCart": loadAddToCart(true),
+    "@/utils/product-commerce": load("src/utils/product-commerce.ts"),
+  });
+  const render = async (host, product) => {
+    const whatsappConfig = load("src/utils/server/tenant-whatsapp.ts", {
+      react: { cache: fn => fn },
+      "next/headers": { headers: async () => new Headers({ host }) },
+      "../storefront-cache-scope": { storefrontCacheTags: async () => [] },
+    }, {
+      process: { env: { NEXT_PUBLIC_LANDLORD_HOST: "landlord.example.test" } },
+      fetch: (url, options) => {
+        const { hostname, pathname, search } = new URL(url);
+        assert.equal(hostname, "landlord.example.test");
+        return fetch(`${origin}${pathname}${search}`, options);
+      },
+    });
+    const ProductInfo = load("src/components/catalog/product/ProductInfo.tsx", {
+      ...productInfoDependencies,
+      "react/jsx-runtime": jsx,
+      "./ProductDescription": { ProductDescription },
+      "@/utils/hooks/getProductSwatchAndReview": { getProductWithSwatchAndReview: async () => ({ type: "simple" }) },
+      "@/utils/server/tenant-whatsapp": whatsappConfig,
+      "@/utils/server/storefront-locale": { getStorefrontLocaleCode: async () => "es" },
+      "@/utils/server/request-base-url": { getRequestBaseUrl: async () => `https://${host}` },
+    }).default;
+    const html = renderToStaticMarkup(await ProductInfo({ ...props, product }));
+    const link = html.match(/<a href="(https:\/\/wa\.me\/[^"\s]+)"[^>]*aria-label="([^"]+)"[^>]*>([^<]+)<\/a>/);
+    assert.ok(link);
+    assert.equal(link[2], link[3]);
+    return { label: link[2], url: new URL(link[1]) };
+  };
+
+  const product = {
+    ...props.product, name: "Camisa Café", sku: "CAF-01",
+    storefrontPrice: { regular: "32000", final: "27000", currencyCode: "COP" },
+  };
+  const inquiry = await render("inquiry.example.test", product);
+  assert.equal(inquiry.label, "Preguntar por la talla");
+  assert.equal(inquiry.url.searchParams.get("text"),
+    `Hola Tienda Café, ¿tienen Camisa Café? 🧵\nSKU: CAF-01\nPrecio: ${money.formatStorefrontPrice("27000", "COP", "es-CO")}\nhttps://inquiry.example.test/product/${props.slug}`);
+
+  const purchase = await render("purchase.example.test", { ...product, sku: undefined });
+  assert.equal(purchase.label, "Encargar por WhatsApp");
+  assert.equal(purchase.url.searchParams.get("text"),
+    `Quiero comprar Camisa Café.\n\nhttps://purchase.example.test/product/${props.slug}`);
+
+  const fallback = await render("unconfigured.example.test", product);
+  assert.equal(fallback.label, "WhatsApp");
+  assert.equal(fallback.url.searchParams.get("text"),
+    `Hola, estoy interesado en: Camisa Café. Link: https://unconfigured.example.test/product/${props.slug}`);
+
+  const graphqlUrl = "https://wa.me/12025550186?text=Guardado%20en%20GraphQL";
+  const soldOut = await render("inquiry.example.test", {
+    ...product, isSaleable: false,
+    commerce: { soldOut: { showWhatsappCta: true, whatsappUrl: graphqlUrl } },
+  });
+  assert.equal(soldOut.label, "Preguntar por la talla");
+  assert.equal(soldOut.url.href, graphqlUrl);
+});
+
 
 test("the product submit control waits for its handlers and for an in-flight add", () => {
   const props = { productSwatchReview: { type: "simple" }, productId: "3", index: {}, userInteracted: false };
   const render = (hydrated, pending = false, overrides = {}) => {
-    const { AddToCart } = load("src/components/cart/AddToCart.tsx", {
-      react: { ...React, useSyncExternalStore: (_subscribe, client, server) => hydrated ? client() : server() },
-      "react/jsx-runtime": jsx,
-      "@heroicons/react/24/outline": { MinusIcon: empty, PlusIcon: empty },
-      clsx: interop(() => ""),
-      "next/navigation": { useSearchParams: () => new URLSearchParams() },
-      "react-hook-form": {
-        useForm: () => ({
-          control: {},
-          register: () => ({}),
-          handleSubmit: handler => handler,
-          setValue: () => {},
-        }),
-        useWatch: () => 1,
-      },
-      "@utils/hooks/useAddToCart": { useAddProduct: () => ({ isCartLoading: pending }) },
-      "@components/common/icons/LoadingDots": interop(empty),
-      "@utils/hooks/useVariantInfo": { getVariantInfo: () => ({}) },
-      "@utils/helper": { safeParse: value => value },
-    });
+    const { AddToCart } = loadAddToCart(hydrated, pending);
     const html = renderToStaticMarkup(React.createElement(AddToCart, { ...props, ...overrides }));
     return html.match(/<button[^>]+aria-label="Agregar al carrito"[^>]*>/)?.[0] ?? "";
   };
