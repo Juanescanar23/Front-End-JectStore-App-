@@ -18,6 +18,8 @@ const normalizeHost = (value?: string | null) =>
 const normalizeScheme = (value?: string | null) =>
   (value || FALLBACK_LANDLORD_SCHEME).replace(/:$/, "").toLowerCase();
 
+const optionalText = (value: unknown) => typeof value === "string" ? value.trim() || null : null;
+
 export const getTenantWhatsAppConfig = cache(async (): Promise<TenantWhatsAppConfig | null> => {
   const headerStore = await headers();
   const runtimeHost = normalizeHost(
@@ -56,7 +58,13 @@ export const getTenantWhatsAppConfig = cache(async (): Promise<TenantWhatsAppCon
       allows_checkout?: unknown;
       wa_base_url?: unknown;
       phone_e164?: unknown;
+      product_buttons?: {
+        store_name?: unknown;
+        inquiry?: { label?: unknown; message?: unknown } | null;
+        purchase?: { label?: unknown; message?: unknown } | null;
+      } | null;
     };
+    const buttons = payload?.product_buttons;
 
     return {
       enabled: Boolean(payload?.enabled),
@@ -72,6 +80,11 @@ export const getTenantWhatsAppConfig = cache(async (): Promise<TenantWhatsAppCon
         typeof payload?.phone_e164 === "string" && payload.phone_e164.trim() !== ""
           ? payload.phone_e164
           : null,
+      productButtons: buttons ? {
+        storeName: optionalText(buttons.store_name),
+        inquiry: { label: optionalText(buttons.inquiry?.label), message: optionalText(buttons.inquiry?.message) },
+        purchase: { label: optionalText(buttons.purchase?.label), message: optionalText(buttons.purchase?.message) },
+      } : undefined,
     };
   } catch {
     return null;

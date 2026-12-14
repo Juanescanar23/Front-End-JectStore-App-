@@ -31,6 +31,8 @@ export function ProductDescription({
   productSwatchReview,
   allowsCheckout,
   whatsappProductUrl,
+  whatsappLabel,
+  soldOutWhatsappLabel,
   localeCode,
   draftPreview = false,
   panelPreview = false,
@@ -42,6 +44,8 @@ export function ProductDescription({
   productSwatchReview: any;
   allowsCheckout: boolean;
   whatsappProductUrl: string | null;
+  whatsappLabel?: string | null;
+  soldOutWhatsappLabel?: string | null;
   localeCode: string | null;
   draftPreview?: boolean;
   panelPreview?: boolean;
@@ -202,10 +206,12 @@ export function ProductDescription({
               productSwatchReview={productSwatchReview}
               userInteracted={userInteracted}
               whatsappUrl={whatsappProductUrl}
+              whatsappLabel={whatsappLabel}
               isSaleable={purchaseState.isSaleable}
               allowsCheckout={allowsCheckout}
               showSoldOutWhatsappCta={purchaseState.showWhatsAppCta}
               soldOutWhatsappUrl={purchaseState.whatsappUrl}
+              soldOutWhatsappLabel={soldOutWhatsappLabel}
               soldOutHelperText={SOLD_OUT_WHATSAPP_HELPER}
               panelPreview={panelPreview}
             />
