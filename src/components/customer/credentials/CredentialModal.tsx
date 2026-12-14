@@ -104,6 +104,7 @@ export default function CredentialModal({
       await resetGuestToken();
       dispatch(clearUser());
       dispatch(clearCart());
+      if (accountLinksEnabled) handleOpenChange(false);
       showToast("Sesión cerrada correctamente.", "success");
       setTimeout(() => {
         router.push("/customer/login");
