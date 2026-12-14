@@ -29,6 +29,7 @@ export default function Pagination({
   const currentParams = useSearchParams();
 
   const pageCount = lastPage ?? Math.ceil(itemsTotal / itemsPerPage);
+  if (pageCount <= 1) return null;
 
   const handlePageClick = (page: number) => {
     if (page < 0 || page >= pageCount) return;
@@ -69,7 +70,7 @@ export default function Pagination({
         dots.push(renderPageButton(0));
         if (start > 1) {
           dots.push(
-            <li key="dot-start" className="pagination-dot">...</li>
+            <li key="dot-start" className="pagination-dot hidden lg:list-item">...</li>
           );
         }
       }
@@ -81,7 +82,7 @@ export default function Pagination({
       if (end < pageCount) {
         if (end < pageCount - 1) {
           dots.push(
-            <li key="dot-end" className="pagination-dot">...</li>
+            <li key="dot-end" className="pagination-dot hidden lg:list-item">...</li>
           );
         }
         dots.push(renderPageButton(pageCount - 1));
@@ -94,7 +95,7 @@ export default function Pagination({
   const renderPageButton = (pageIndex: number) => (
     <li
       key={pageIndex}
-      className="rounded-sm cursor-pointer"
+      className="hidden rounded-sm cursor-pointer lg:list-item"
     >
       <button
         className={`
@@ -116,7 +117,7 @@ export default function Pagination({
 
   return (
     <ul
-      className={clsx("mx-auto gap-x-2 text-base flex justify-center", pageCount > 4 ? "min-h-11 flex-wrap gap-y-2" : "h-11", className)}
+      className={clsx("mx-auto flex h-11 justify-center gap-x-2 text-base", className)}
       role="navigation"
       aria-label="Paginación"
     >
@@ -142,6 +143,9 @@ export default function Pagination({
         </button>
       </li>
 
+      <li className="flex items-center whitespace-nowrap text-sf-content lg:hidden" aria-live="polite" aria-atomic="true">
+        Página {currentPage + 1} de {pageCount}
+      </li>
       {renderDots()}
 
       <li
