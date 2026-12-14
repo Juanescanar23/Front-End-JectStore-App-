@@ -252,7 +252,7 @@ export default async function CategoryPage({
         {isArray(products) && totalCount > itemsPerPage && (
           <nav
             aria-label="Paginación de productos"
-            className="my-10 block items-center sm:flex"
+            className="my-10 block items-center pb-[calc(5.125rem+env(safe-area-inset-bottom))] sm:flex md:pb-[calc(5.375rem+env(safe-area-inset-bottom))] lg:pb-0"
           >
             <Pagination
               itemsPerPage={itemsPerPage}

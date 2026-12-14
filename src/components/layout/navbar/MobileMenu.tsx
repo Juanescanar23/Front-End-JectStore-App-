@@ -14,9 +14,11 @@ import { useState } from "react";
 export default function MobileMenu({
   menu,
   allowsCheckout = true,
+  accountLinksEnabled,
 }: {
   menu: any;
   allowsCheckout?: boolean;
+  accountLinksEnabled?: boolean;
 }) {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
   const [activeTab, setActiveTab] = useState<
@@ -30,6 +32,7 @@ export default function MobileMenu({
         setActiveTab={setActiveTab}
         activeTab={activeTab}
         allowsCheckout={allowsCheckout}
+        accountLinksEnabled={accountLinksEnabled}
       />
 
       <Drawer

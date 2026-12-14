@@ -1,7 +1,7 @@
 import { cookies, headers as nextHeaders } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { backgroundGraphqlEndpoint, clientContextFetch, clientContextHost, optionalRequestHeaders, StorefrontConnectionUnavailable } from "@/utils/server/client-context";
-import { assertStorefrontHttpResponse, StorefrontOperationRejected, StorefrontRateLimited } from "@/utils/server/storefront-http-error";
+import { assertStorefrontHttpResponse, StorefrontOperationRejected, StorefrontRateLimited, StorefrontSessionExpired } from "@/utils/server/storefront-http-error";
 import {
   BagistoCreateUserOperation,
   BagistoProductInfo,
@@ -153,6 +153,7 @@ export async function bagistoFetchNoSession<T>({
   operationName,
   requestContext,
   recognizeOperationRejection = false,
+  recognizeSessionExpiry = false,
   tags: _tags,
   variables,
   headers,
@@ -163,6 +164,7 @@ export async function bagistoFetchNoSession<T>({
   operationName?: string;
   requestContext?: Headers;
   recognizeOperationRejection?: boolean;
+  recognizeSessionExpiry?: boolean;
   tags?: string[];
   variables?: ExtractVariables<T>;
   headers?: HeadersInit | Record<string, string>;
@@ -193,10 +195,15 @@ export async function bagistoFetchNoSession<T>({
       }),
     });
 
+    if (recognizeSessionExpiry && result.status === 401) throw new StorefrontSessionExpired();
     if (recognizeOperationRejection && result.status === 403) throw new StorefrontOperationRejected();
     assertStorefrontHttpResponse(result);
     const body = await result.json();
 
+    if (recognizeSessionExpiry && Array.isArray(body.errors) && body.errors.some(
+      (error: { extensions?: { code?: unknown }; message?: unknown } | null) =>
+        error?.extensions?.code === "UNAUTHENTICATED" || error?.message === "Unauthenticated."
+    )) throw new StorefrontSessionExpired();
     if (Array.isArray(body.errors) && body.errors.length > 0 && recognizeOperationRejection) {
       throw new StorefrontOperationRejected();
     }
@@ -207,7 +214,8 @@ export async function bagistoFetchNoSession<T>({
       body,
     };
   } catch (e) {
-    if (e instanceof StorefrontConnectionUnavailable || e instanceof StorefrontRateLimited || e instanceof StorefrontOperationRejected) throw e;
+    if (e instanceof StorefrontConnectionUnavailable || e instanceof StorefrontRateLimited
+      || e instanceof StorefrontOperationRejected || e instanceof StorefrontSessionExpired) throw e;
     throw { error: e, query };
   }
 }

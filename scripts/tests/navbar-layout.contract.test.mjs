@@ -58,6 +58,7 @@ async function renderNavbar({ baseline = false, data = categories, allowsCheckou
     "@components/common/icons/LogoIcon": { default: "LogoIcon", __esModule: true },
     "@components/customer/credentials": { default: "UserAccount", __esModule: true },
     "@/utils/server/storefront-seo": { getStorefrontSeoPayload: async () => branding },
+    "@/utils/customer-links": { storefrontCustomerLinksEnabled: () => false },
     "@/graphql": {
       GET_TREE_CATEGORIES: "category-query",
       graphqlRequest: async (...args) => {

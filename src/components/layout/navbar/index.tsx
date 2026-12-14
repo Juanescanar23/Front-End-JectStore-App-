@@ -11,6 +11,7 @@ import ThemeSwitcherWrapper from "@components/theme/theme-switch";
 import LogoIcon from "@components/common/icons/LogoIcon";
 import UserAccount from "@components/customer/credentials";
 import { getStorefrontSeoPayload } from "@/utils/server/storefront-seo";
+import { storefrontCustomerLinksEnabled } from "@/utils/customer-links";
 import type { NextHeaderSettings } from "@/lib/storefront-experience/document";
 
 export default async function Navbar({
@@ -57,6 +58,7 @@ export default async function Navbar({
   }
 
   const branding = await brandingRequest;
+  const accountLinksEnabled = !panelPreview && storefrontCustomerLinksEnabled() ? true : undefined;
   const logoSrc = editorial?.logo_url || branding?.logo;
   const logoAlt = editorial?.brand_name || branding?.siteName || branding?.title || "JectStore";
 
@@ -72,7 +74,7 @@ export default async function Navbar({
           <div className="flex w-full items-center justify-between gap-0 sm:gap-4">
             <div className="flex min-w-0 max-w-fit items-center gap-2 lg:max-w-[50%] xl:gap-6">
               <Suspense fallback={null}>
-                <MobileMenu menu={menuData} allowsCheckout={allowsCheckout} />
+                <MobileMenu menu={menuData} allowsCheckout={allowsCheckout} accountLinksEnabled={accountLinksEnabled} />
               </Suspense>
               <Link
                 className="flex h-9 w-full shrink-0 scale-95 items-center md:h-9 md:w-auto lg:h-10"
@@ -115,7 +117,7 @@ export default async function Navbar({
               ) : null}
               <Suspense fallback={<IconSkeleton />}>
                 <div className="hidden lg:block">
-                  <UserAccount />
+                  <UserAccount accountLinksEnabled={accountLinksEnabled} />
                 </div>
               </Suspense>
             </div>

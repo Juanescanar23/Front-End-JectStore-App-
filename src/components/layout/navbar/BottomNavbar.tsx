@@ -19,11 +19,13 @@ const BottomNavbar = memo(function BottomNavbar({
   activeTab,
   setActiveTab,
   allowsCheckout = true,
+  accountLinksEnabled,
 }: {
   onMenuOpen: () => void;
   activeTab: Tab;
   setActiveTab: (tab: Tab) => void;
   allowsCheckout?: boolean;
+  accountLinksEnabled?: boolean;
 }) {
   const cartDetail = useAppSelector((state) => state.cartDetail);
   const itemBase =
@@ -82,6 +84,7 @@ const BottomNavbar = memo(function BottomNavbar({
 
           <Suspense fallback={<IconSkeleton />}>
             <UserAccount
+              accountLinksEnabled={accountLinksEnabled}
               className={itemBase}
               onClick={() => setActiveTab("account")}
               onClose={() => setActiveTab(null)}

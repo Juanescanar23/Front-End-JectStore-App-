@@ -141,8 +141,8 @@ export const configHeader = [
       },
     ],
   },
-  // Email links carry private credentials before their same-store redirect.
-  ...["/customer/reset-password/:path*", "/customer/account/orders/view/:path*"].map((source) => ({
+  // Account pages and the email-link flow carry private customer data.
+  ...["/customer/reset-password/:path*", "/customer/account/:path*"].map((source) => ({
     source,
     headers: [
       { key: "Cache-Control", value: "private, no-store" },

@@ -7,7 +7,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
+const root = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(import.meta.url);
 const { parse } = require(path.join(root, "node_modules/graphql"));
 
@@ -92,6 +92,9 @@ test("the account popover and drawer show one email and a distinct name only whe
       "@utils/actions": {},
       "@/store/hooks": { useAppDispatch: () => noOp, useAppSelector: (selector) => selector({ user: { user } }) },
       "@/store/slices/user-slice": {}, "@/store/slices/cart-slice": {},
+      "@heroicons/react/24/outline": { ChevronRightIcon: icon },
+      "@/utils/customer-links": { CUSTOMER_PROFILE_PATH: "/customer/account/profile", ORDER_LIST_PATH: "/customer/account/orders" },
+      "../account/actions": {},
     };
     const instance = { exports: {} };
     new Function("require", "module", "exports", compiled)(
@@ -100,5 +103,9 @@ test("the account popover and drawer show one email and a distinct name only whe
     const html = renderToStaticMarkup(React.createElement(instance.exports.default));
     const identity = [...html.matchAll(/<h[45]\b[^>]*>([^<]*)<\/h[45]>/g)].map((match) => match[1]);
     assert.deepEqual(identity, expected);
+    assert.doesNotMatch(html, /Mis pedidos|Mi perfil/);
+    const enabled = renderToStaticMarkup(React.createElement(instance.exports.default, { accountLinksEnabled: true }));
+    assert.match(enabled, /Mis pedidos.*Mi perfil/);
+    assert.doesNotMatch(enabled, /Gestiona tu carrito/);
   }
 });

@@ -104,6 +104,10 @@ test("the floating button follows visible product actions across streaming and l
   assert.equal(sizeDisconnected, true);
   assert.equal(observers[2].disconnected, true);
 
+  pathname = "/customer/account/orders";
+  assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), "a");
+  assert.equal(observers.length, 3, "account pagination must not control WhatsApp visibility");
+
   pathname = "/customer/account/orders/view/1043";
   assert.equal(fixtureModule.exports.default({ href: "https://wa.me", hideOnCustomerEmailLinks: true }), null);
   assert.equal(fixtureModule.exports.default({ href: "https://wa.me" }), "a");

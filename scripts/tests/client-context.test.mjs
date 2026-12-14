@@ -283,6 +283,24 @@ test("both bagisto paths sign exact JSON and never cache signed headers or read 
   assert.equal(h.cacheCalls.length, 0);
 });
 
+test("account reads distinguish HTTP and GraphQL session expiry from a transient upstream failure", async (t) => {
+  const { load } = harness(t);
+  const { bagistoFetchNoSession } = load("src/utils/bagisto/index.ts");
+  const query = { query: "query { accountInfo { firstName } }", recognizeSessionExpiry: true };
+  for (const respond of [
+    () => new Response(null, { status: 401 }),
+    () => Response.json({ errors: [{ message: "Unauthenticated.", extensions: { guards: ["api"] } }] }),
+    () => Response.json({ errors: [{ extensions: { code: "UNAUTHENTICATED" } }] }),
+  ]) {
+    globalThis.fetch = async () => respond();
+    await assert.rejects(bagistoFetchNoSession(query), { name: "StorefrontSessionExpired" });
+  }
+  globalThis.fetch = async () => new Response(null, { status: 500 });
+  await assert.rejects(bagistoFetchNoSession(query), { status: 503 });
+  globalThis.fetch = async () => new Response(null, { status: 401 });
+  await assert.rejects(bagistoFetchNoSession({ query: query.query }), { status: 503 });
+});
+
 test("all server query paths fail safely for active missing IP or malformed host before sending", async (t) => {
   const h = harness(t);
   const bagisto = h.load("src/utils/bagisto/index.ts");

@@ -2,7 +2,9 @@ import { Fragment } from "react";
 import styles from "./OrderDetails.module.css";
 import { GridTileImage } from "@/components/theme/ui/grid/Tile";
 import { Price } from "@/components/theme/ui/Price";
+import Link from "@/components/common/StorefrontLink";
 import { NOT_IMAGE } from "@/utils/constants";
+import { ORDER_LIST_PATH } from "@/utils/customer-links";
 
 export type OrderDetailsProps = {
   number: string;
@@ -27,7 +29,7 @@ export type OrderDetailsProps = {
 const eyebrowClass = "text-[11px] font-semibold uppercase tracking-[0.24em] text-sf-muted";
 const itemPriceClass = "text-start font-outfit text-lg font-medium text-sf-content xl:text-right";
 
-function DetailRow({ label, value }: { label: string; value?: string }) {
+export function DetailRow({ label, value }: { label: string; value?: string }) {
   if (!value) return null;
   return (
     <tr>
@@ -160,6 +162,11 @@ export default function OrderDetails(order: OrderDetailsProps) {
                   <p className="text-base text-sf-muted">Ves este pedido con el enlace de tu correo. Es solo tuyo: no lo reenvíes.</p>
                 )}
                 {shipments.length === 1 && shipments[0].trackingUrl && <TrackingLink href={shipments[0].trackingUrl} />}
+                {!signedLink && (
+                  <Link href={ORDER_LIST_PATH} prefetch={false} className="block w-fit rounded-full border border-sf-control-border px-4 py-3 text-center text-sm font-medium text-sf-content transition hover:bg-neutral-50 dark:hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-sf-focus focus-visible:outline-offset-2">
+                    Volver a mis pedidos
+                  </Link>
+                )}
               </div>
             </section>
           </div>
